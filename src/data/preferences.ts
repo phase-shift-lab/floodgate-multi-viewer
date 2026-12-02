@@ -1,10 +1,12 @@
 import { BOARD_COUNTS, type BoardCount, type ViewerSettings } from '../domain/types';
+import { DEFAULT_RANK_LIMIT, MAX_RANK_LIMIT, type RankFilter } from '../domain/selection';
 
 const SETTINGS_KEY = 'fgmv:settings:v1';
 const SETTINGS_MIGRATION_KEY = 'fgmv:settings:migrated:auto-switch-finished-default-on';
 const FAVORITES_KEY = 'fgmv:favorites:v1';
 const RECENT_KEY = 'fgmv:recent:v1';
 const ARCHIVE_FILTERS_KEY = 'fgmv:archive-filters:v1';
+const RANK_FILTER_KEY = 'fgmv:rank-filter:v1';
 const STATS_SESSION_KEY = 'fgmv:stats-session:v1';
 const STATS_SESSION_PATTERN = /^[a-zA-Z0-9_-]{8,80}$/;
 
@@ -82,6 +84,31 @@ export function loadArchiveFilters():ArchiveFilters {
 export function saveArchiveFilters(filters:ArchiveFilters):boolean {
   try {localStorage.setItem(ARCHIVE_FILTERS_KEY,JSON.stringify(filters));return true;}
   catch{return false;}
+}
+
+export const DEFAULT_RANK_FILTER: RankFilter = { enabled: false, limit: DEFAULT_RANK_LIMIT, scope: 'both' };
+
+export function normalizeRankLimit(value: unknown): number | undefined {
+  const number = typeof value === 'string' && value.trim() ? Number(value) : value;
+  return typeof number === 'number' && Number.isInteger(number) && number >= 1 && number <= MAX_RANK_LIMIT ? number : undefined;
+}
+
+/** Shared by the live and archive views. */
+export function loadRankFilter(): RankFilter {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(RANK_FILTER_KEY) ?? '{}');
+    const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+    return {
+      enabled: value.enabled === true,
+      limit: normalizeRankLimit(value.limit) ?? DEFAULT_RANK_LIMIT,
+      scope: value.scope === 'either' ? 'either' : 'both',
+    };
+  } catch { return { ...DEFAULT_RANK_FILTER }; }
+}
+
+export function saveRankFilter(filter: RankFilter): boolean {
+  try { localStorage.setItem(RANK_FILTER_KEY, JSON.stringify(filter)); return true; }
+  catch { return false; }
 }
 
 export function loadFavorites(): string[] { return read<string[]>(FAVORITES_KEY, []); }

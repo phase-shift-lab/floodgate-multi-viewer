@@ -229,3 +229,51 @@ it('keeps an explicitly shared finished zero-ply game instead of replacing it',a
   await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
   expect(screen.getByRole('button',{name:'対局を選ぶ'})).toHaveTextContent('終局 · '+shared.black+' vs '+shared.white);
 });
+
+it('過去対局はレート上位N位で両者・片方を切り替えて絞り込み、上位の後手勝ちボタンは既定20位で設定する',async()=>{
+  const ranks:[number|undefined,number|undefined,string][]=[[1,5,'後手勝ち'],[3,25,'後手勝ち'],[2,4,'先手勝ち'],[30,40,'後手勝ち'],[undefined,2,'後手勝ち']];
+  const games=ranks.map(([blackRank,whiteRank,result],index)=>({...fixtureSummaries[0],id:'rank-'+index,black:'Rank'+index,live:false,result,blackRank,whiteRank}));
+  vi.mocked(loadCatalog).mockResolvedValue({games,fixture:false,stale:false,fetchedAt:new Date()});
+  vi.mocked(loadGame).mockImplementation(async summary=>({game:{...fixtureGames[0],...summary},fixture:false,stale:false,fetchedAt:new Date()}));
+  await act(async()=>{render(<App/>);});
+  fireEvent.click(screen.getAllByRole('button',{name:'過去対局'})[0]);
+  const names=()=>[...document.querySelectorAll('.archive-list button strong')].map(row=>row.textContent?.split(' ')[0]);
+  expect(names()).toHaveLength(5);
+  expect(screen.getByLabelText('対象にする順位')).toHaveValue(20);
+  fireEvent.change(screen.getByLabelText('対象にする順位'),{target:{value:''}});
+  fireEvent.click(screen.getByRole('button',{name:'上位の後手勝ちを探す'}));
+  expect(screen.getByLabelText('対象にする順位')).toHaveValue(20);
+  expect(screen.getByRole('checkbox',{name:'レート上位のみ'})).toBeChecked();
+  expect(screen.getByRole('button',{name:'上位の後手勝ちを探す'})).toHaveAttribute('aria-pressed','true');
+  expect(names()).toEqual(['Rank0']);
+  fireEvent.change(screen.getByLabelText('上位の条件'),{target:{value:'either'}});
+  expect(names().sort()).toEqual(['Rank0','Rank1','Rank4']);
+  fireEvent.change(screen.getByLabelText('対象にする順位'),{target:{value:'2'}});
+  expect(names().sort()).toEqual(['Rank0','Rank4']);
+  expect(JSON.parse(localStorage.getItem('fgmv:rank-filter:v1')!)).toEqual({enabled:true,limit:2,scope:'either'});
+  fireEvent.click(screen.getByRole('checkbox',{name:'レート上位のみ'}));
+  expect(names().sort()).toEqual(['Rank0','Rank1','Rank3','Rank4']);
+});
+
+it('順位が取れないときは上位絞り込みを停止して知らせる',async()=>{
+  localStorage.setItem('fgmv:rank-filter:v1',JSON.stringify({enabled:true,limit:20,scope:'both'}));
+  const games=[0,1].map(index=>({...fixtureSummaries[0],id:'norank-'+index,black:'NoRank'+index,live:false,result:'後手勝ち'}));
+  vi.mocked(loadCatalog).mockResolvedValue({games,fixture:false,stale:false,fetchedAt:new Date()});
+  vi.mocked(loadGame).mockImplementation(async summary=>({game:{...fixtureGames[0],...summary},fixture:false,stale:false,fetchedAt:new Date()}));
+  await act(async()=>{render(<App/>);});
+  fireEvent.click(screen.getAllByRole('button',{name:'過去対局'})[0]);
+  expect(document.querySelectorAll('.archive-list button')).toHaveLength(2);
+  expect(screen.getByText(/レート表の順位を取得できないため、上位20位の絞り込みは停止中です/)).toBeInTheDocument();
+});
+
+it('ライブで上位のみを有効にすると、条件外の自動選択盤を上位同士の対局へ入れ替える',async()=>{
+  localStorage.setItem('fgmv:settings:v1',JSON.stringify({boardCount:1}));
+  const low={...fixtureSummaries[0],id:'live-low',black:'LowA',white:'LowB',live:true,moves:5,blackRate:4500,whiteRate:4500,blackRank:30,whiteRank:31};
+  const top={...fixtureSummaries[1],id:'live-top',black:'TopA',white:'TopB',live:true,moves:5,blackRate:4000,whiteRate:4000,blackRank:1,whiteRank:2};
+  vi.mocked(loadCatalog).mockResolvedValue({games:[low,top],fixture:false,stale:false,fetchedAt:new Date()});
+  vi.mocked(loadGame).mockImplementation(async summary=>({game:{...fixtureGames[0],...summary},fixture:false,stale:false,fetchedAt:new Date()}));
+  await act(async()=>{render(<App/>);});
+  expect(screen.getByRole('button',{name:'対局を選ぶ'})).toHaveTextContent('LowA vs LowB');
+  await act(async()=>{fireEvent.click(screen.getByRole('checkbox',{name:'レート上位のみ'}));});
+  expect(screen.getByRole('button',{name:'対局を選ぶ'})).toHaveTextContent('TopA vs TopB');
+});

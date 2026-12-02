@@ -79,10 +79,26 @@ export function parsePlayerRatingsHtml(html: string): Map<string, number> {
   return ratings;
 }
 
+/** Competition ranks (1, 2, 2, 4 …) by descending rate over the whole rating table. */
+export function rankRatings(ratings: Map<string, number>): Map<string, number> {
+  const rates = [...ratings.values()].filter(Number.isFinite).sort((a, b) => b - a);
+  const firstIndex = new Map<number, number>();
+  rates.forEach((rate, index) => { if (!firstIndex.has(rate)) firstIndex.set(rate, index); });
+  const ranks = new Map<string, number>();
+  for (const [name, rate] of ratings) {
+    const index = firstIndex.get(rate);
+    if (index !== undefined) ranks.set(name, index + 1);
+  }
+  return ranks;
+}
+
 export function attachRatings(games: GameSummary[], ratings: Map<string, number>): GameSummary[] {
+  const ranks = rankRatings(ratings);
   return games.map((game) => ({
     ...game,
     blackRate: game.blackRate ?? ratings.get(game.black),
     whiteRate: game.whiteRate ?? ratings.get(game.white),
+    blackRank: game.blackRank ?? ranks.get(game.black),
+    whiteRank: game.whiteRank ?? ranks.get(game.white),
   }));
 }

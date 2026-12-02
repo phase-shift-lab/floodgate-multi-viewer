@@ -12,8 +12,8 @@ import { initialGames } from './data/initialGames';
 import { loadSharedGame } from './data/sharedGame';
 import { GamePanel } from './components/GamePanel';
 import { heartbeatStats, loadCatalog, loadDay, recordPageView, STATIC_MODE, type ViewerStats, type GameResult } from './data/client';
-import { addRecent, getStatsSessionId, loadArchiveFilters, loadFavorites, loadRecent, loadSettings, readShareState, saveArchiveFilters, saveFavorites, saveSettings, type ArchiveFilters } from './data/preferences';
-import { compareGames, replaceFinishedSlots, selectFeaturedGames } from './domain/selection';
+import { addRecent, getStatsSessionId, loadArchiveFilters, loadFavorites, loadRankFilter, loadRecent, loadSettings, normalizeRankLimit, readShareState, saveArchiveFilters, saveFavorites, saveRankFilter, saveSettings, type ArchiveFilters } from './data/preferences';
+import { compareGames, DEFAULT_RANK_LIMIT, hasRankData, MAX_RANK_LIMIT, rankPredicate, replaceFinishedSlots, selectFeaturedGames, type RankFilter, type RankScope } from './domain/selection';
 import { BOARD_COUNTS, type BoardCount, type GameSummary, type Move, type ParsedGame, type ViewerSettings } from './domain/types';
 
 interface Slot { id: string; pinned: boolean; instance:number }
@@ -86,6 +86,11 @@ export default function App() {
   const [minRate, setMinRate] = useState(savedArchiveFilters.minRate);
   const [maxRate, setMaxRate] = useState(savedArchiveFilters.maxRate);
   const [sort, setSort] = useState<ArchiveFilters['sort']>(savedArchiveFilters.sort);
+  const [rankFilter, setRankFilter] = useState<RankFilter>(loadRankFilter);
+  const [rankLimitDraft, setRankLimitDraft] = useState(() => String(rankFilter.limit));
+  const rankFilterRef = useRef(rankFilter);
+  useEffect(() => { rankFilterRef.current = rankFilter; saveRankFilter(rankFilter); }, [rankFilter]);
+  const protectedSlotIds = useCallback(() => new Set([...dialogGames.current,...manuallySelectedPastGames.current,...(share.game?[share.game]:[]),...[...analysisSnapshots.current.values()].filter(panel=>!panel.followingLatest).map(panel=>panel.summary.id)]),[share.game]);
   const analysisContext=useRef({slots,games,view,expanded,settings});
   useLayoutEffect(()=>{analysisContext.current={slots,games,view,expanded,settings};},[slots,games,view,expanded,settings]);
   const recordFinished = useCallback((game:GameSummary) => {
@@ -93,9 +98,9 @@ export default function App() {
     setGames(current=>completedGames.apply(current));
     const context=analysisContext.current;
     if(!context.settings.autoSwitchFinished||context.view!=='live'||studyingRef.current||validation.current)return;
-    const protectedIds=new Set([...dialogGames.current,...manuallySelectedPastGames.current,...(share.game?[share.game]:[]),...[...analysisSnapshots.current.values()].filter(panel=>!panel.followingLatest).map(panel=>panel.summary.id)]);
-    setSlots(current=>replaceFinishedSlots(current,completedGames.apply(context.games),protectedIds));
-  },[completedGames,share.game]);
+    const games=completedGames.apply(context.games);
+    setSlots(current=>replaceFinishedSlots(current,games,protectedSlotIds(),rankPredicate(rankFilterRef.current,games)));
+  },[completedGames,protectedSlotIds]);
   const [favoriteOnly, setFavoriteOnly] = useState(savedArchiveFilters.favoriteOnly);
   useEffect(()=>{
     const saved=saveArchiveFilters({query,group,historyDate,minRate,maxRate,resultFilter,sort,favoriteOnly});
@@ -137,7 +142,7 @@ export default function App() {
         }
         let initialExcluded=new Set<string>();
         if(!result.fixture&&!analysisRecovery&&!analysisContext.current.slots.length) {
-          const checked=await initialGames(result.games,settings.boardCount,completedGames,controller.signal,share.game);
+          const checked=await initialGames(result.games,settings.boardCount,completedGames,controller.signal,share.game,undefined,rankPredicate(rankFilterRef.current,result.games));
           result.games=checked.games;initialExcluded=checked.excluded;
         }else result.games=completedGames.apply(result.games);
         if(controller.signal.aborted)return;
@@ -149,12 +154,11 @@ export default function App() {
           if (restoringInitial || studyingRef.current || Boolean(validation.current)) return current;
           if (!current.length) {
             const shared=result.games.find(game=>game.id===share.game);
-            const featured = selectFeaturedGames(result.games.filter(game=>game.id!==shared?.id&&!initialExcluded.has(game.id)), settings.boardCount-(shared?1:0));
+            const featured = selectFeaturedGames(result.games.filter(game=>game.id!==shared?.id&&!initialExcluded.has(game.id)), settings.boardCount-(shared?1:0), rankPredicate(rankFilterRef.current,result.games));
             return [...(shared?[shared]:[]),...featured].map(game=>createSlot(game.id));
           }
           if (!settings.autoSwitchFinished) return current;
-          const protectedIds=new Set([...dialogGames.current,...manuallySelectedPastGames.current,...(share.game?[share.game]:[]),...[...analysisSnapshots.current.values()].filter(panel=>!panel.followingLatest).map(panel=>panel.summary.id)]);
-          return replaceFinishedSlots(current,result.games,protectedIds);
+          return replaceFinishedSlots(current,result.games,protectedSlotIds(),rankPredicate(rankFilterRef.current,result.games));
         });
       } catch {
         if (!controller.signal.aborted && first) setStatus('error');
@@ -168,7 +172,7 @@ export default function App() {
     const onVisibility = () => { if (STATIC_MODE) return; if (timeout) clearTimeout(timeout); timeout = setTimeout(refresh, document.hidden ? 120_000 : 1_000); };
     document.addEventListener('visibilitychange', onVisibility);
     return () => { controller.abort(); if (timeout) clearTimeout(timeout); document.removeEventListener('visibilitychange', onVisibility); };
-  }, [settings.autoSwitchFinished, settings.boardCount, share.game,completedGames]);
+  }, [settings.autoSwitchFinished, settings.boardCount, share.game,completedGames,protectedSlotIds]);
 
   useEffect(() => {
     saveSettings({...settings,boardCount:preferredBoardCount.current});
@@ -188,7 +192,7 @@ export default function App() {
       const others=current.filter(slot=>slot!==selected);
       const kept=[...(selected?[selected]:[]),...others.filter(slot=>slot.pinned),...others.filter(slot=>!slot.pinned)].slice(0,count);
       const exclude = new Set(kept.map((slot) => slot.id));
-      const recommended = selectFeaturedGames(games.filter((game) => !exclude.has(game.id)), count - kept.length);
+      const recommended = selectFeaturedGames(games.filter((game) => !exclude.has(game.id)), count - kept.length, rankPredicate(rankFilter, games));
       return [...kept, ...recommended.map((game) => createSlot(game.id))];
     });
     activePanel.current=0;
@@ -207,6 +211,46 @@ export default function App() {
     setSelectedPanel(0);
     setView('live');
   };
+
+  /** Live boards follow a newly enabled rank filter, keeping pinned and protected boards. */
+  const changeRankFilter = (next: RankFilter) => {
+    setRankFilter(next);
+    const eligible = rankPredicate(next, games);
+    if (!eligible || studyingRef.current || validation.current) return;
+    const protectedIds = protectedSlotIds();
+    setSlots(current => {
+      const pool = selectFeaturedGames(games.filter(game => !current.some(slot => slot.id === game.id)), current.length, eligible);
+      let changed = false;
+      const updated = current.map(slot => {
+        const game = games.find(item => item.id === slot.id);
+        if (slot.pinned || protectedIds.has(slot.id) || (game && eligible(game))) return slot;
+        const replacement = pool.shift();
+        if (!replacement) return slot;
+        changed = true;
+        return { ...slot, id: replacement.id, pinned: false };
+      });
+      return changed ? updated : current;
+    });
+  };
+  const changeRankLimit = (value: string) => {
+    setRankLimitDraft(value);
+    const limit = normalizeRankLimit(value);
+    if (limit !== undefined && limit !== rankFilter.limit) changeRankFilter({ ...rankFilter, limit });
+  };
+  const findTopWhiteWins = () => {
+    const limit = normalizeRankLimit(rankLimitDraft) ?? DEFAULT_RANK_LIMIT;
+    setRankLimitDraft(String(limit));
+    setResultFilter('後手');
+    changeRankFilter({ ...rankFilter, enabled: true, limit });
+  };
+  const rankDataAvailable = hasRankData(games);
+  const rankControls = <div className="rank-filter" role="group" aria-label="レート上位の絞り込み">
+    <label className="rank-filter-toggle"><input type="checkbox" checked={rankFilter.enabled} onChange={event => changeRankFilter({ ...rankFilter, enabled: event.target.checked })} />レート上位のみ</label>
+    <label className="rank-filter-limit">上位<input type="number" inputMode="numeric" min={1} max={MAX_RANK_LIMIT} step={1} aria-label="対象にする順位" value={rankLimitDraft} onChange={event => changeRankLimit(event.target.value)} onBlur={() => setRankLimitDraft(String(rankFilter.limit))} />位まで</label>
+    <label className="rank-filter-scope">対象<select aria-label="上位の条件" value={rankFilter.scope} onChange={event => changeRankFilter({ ...rankFilter, scope: event.target.value as RankScope })}><option value="both">両者が上位</option><option value="either">片方が上位</option></select></label>
+  </div>;
+  const rankUnavailableNotice = rankFilter.enabled && !rankDataAvailable && status !== 'loading'
+    ? <p className="archive-scope rank-notice" role="status">レート表の順位を取得できないため、上位{rankFilter.limit}位の絞り込みは停止中です。</p> : null;
 
   const toggleFavorite = (name: string) => {
     setFavorites((current) => {
@@ -237,6 +281,7 @@ export default function App() {
     const min = minRate ? Number(minRate) : -Infinity;
     const max = maxRate ? Number(maxRate) : Infinity;
     const hasRateBounds = Boolean(minRate || maxRate);
+    const rankMatch = rankPredicate(rankFilter, games);
     return games.filter((game) => {
       const ratingMatch = !hasRateBounds || [game.blackRate, game.whiteRate].every(
         rate => typeof rate === 'number' && Number.isFinite(rate) && rate >= min && rate <= max);
@@ -245,9 +290,10 @@ export default function App() {
         && (!archiveSearch || (archiveSearch.fixture ? archiveSearch.ids.includes(game.id) : game.startedAt.slice(0,10)===archiveSearch.date))
         && (resultFilter === 'all' || (resultFilter === 'live' ? game.live : !game.live && (resultFilter === 'finished' || game.result===resultFilter+'勝ち')))
         && (!favoriteOnly || favorites.includes(game.black) || favorites.includes(game.white))
-        && ratingMatch;
+        && ratingMatch
+        && (!rankMatch || rankMatch(game));
     }).sort((a, b) => sort === 'high' ? compareGames(a, b) : sort === 'low' ? compareGames(b, a) : b.startedAt.localeCompare(a.startedAt));
-  }, [games, query, group, resultFilter, minRate, maxRate, sort, favoriteOnly, favorites, archiveSearch]);
+  }, [games, query, group, resultFilter, minRate, maxRate, sort, favoriteOnly, favorites, archiveSearch, rankFilter]);
 
   const visibleSlots = expanded !== undefined ? slots.slice(expanded, expanded + 1) : slots.slice(0, settings.boardCount);
   const visibleGameIdsKey = visibleSlots.map((slot) => slot.id).join('\n');
@@ -430,12 +476,15 @@ export default function App() {
             <a className="header-source-link" aria-label="Floodgate 公開情報" href="https://wdoor.c.u-tokyo.ac.jp/shogi/" target="_blank" rel="noreferrer">出典</a>
             <label className="auto-switch"><input type="checkbox" checked={settings.autoSwitchFinished} onChange={event => setSettings(value => ({ ...value, autoSwitchFinished: event.target.checked }))} />終局後に注目局へ切替</label>
           </div>
+          {view==='live'&&rankControls}
           <div className="header-summary legend" aria-label="観戦情報"><strong><i className="live-dot" />注目対局</strong><span>{statsLabel}</span><span>お気に入り {favorites.length}</span><span>最近見た {recent.length}</span></div>
         </div>
       </header>
 
       <main id="main" className={liveMainClass}>
         {view==='live' && status!=='loading' && !shareError && !visibleSlots.length && <div className="notice" role="status">表示できる注目対局をまだ確認できません。過去対局から手動で選ぶか、次の更新をお待ちください。</div>}
+        {view==='live' && rankUnavailableNotice}
+        {view==='live' && rankFilter.enabled && rankDataAvailable && visibleSlots.some(slot => { const game = games.find(item => item.id === slot.id); return game && !rankPredicate(rankFilter, games)?.(game); }) && <p className="archive-scope rank-notice" role="status">上位{rankFilter.limit}位の条件に合う対局が足りないため、条件外・固定中の対局も表示しています。</p>}
         {validating && <div className="notice" role="status">棋譜・保存データを検証中…<button onClick={() => validation.current?.abort()}>取消</button></div>}
         {studyMessage && <div className="notice error" role="alert">{studyMessage}</div>}
         {status === 'fixture' && <div className={`notice warning${noticeOpen ? ' is-open' : ''}`} role="status"><strong>静的fixtureで表示中</strong><button className="mobile-notice-toggle" aria-expanded={noticeOpen} aria-controls="fixture-notice" onClick={() => setNoticeOpen((open) => !open)}>{noticeOpen ? '閉じる' : '詳細'}</button><span id="fixture-notice">LIVE中継に接続できないため、同梱データを表示しています。ライブ更新と統計は停止中です。</span></div>}
@@ -444,7 +493,8 @@ export default function App() {
 
         {view === 'archive' && <section className="archive-search" aria-labelledby="archive-title">
           <div className="section-title"><div><span className="eyebrow">ARCHIVE</span><h2 id="archive-title">過去対局を探す</h2></div><span>{filteredGames.length}局</span></div>
-          <button className="archive-white-win" aria-pressed={resultFilter==='後手'} onClick={()=>setResultFilter('後手')}>後手勝ちを探す</button>
+          <div className="archive-quick-actions"><button className="archive-white-win" aria-pressed={resultFilter==='後手'&&!rankFilter.enabled} onClick={()=>setResultFilter('後手')}>後手勝ちを探す</button><button className="archive-white-win archive-top-white-win" aria-pressed={resultFilter==='後手'&&rankFilter.enabled} onClick={findTopWhiteWins}>上位の後手勝ちを探す</button></div>
+          {rankUnavailableNotice}
           <p className="archive-scope" role="status">検索対象：{(archiveSearch?.fixture??status==='fixture')?'同梱データ（指定日の実データではありません）':archiveSearch?archiveSearch.date+'の取得済み対局':'この画面に取得済みの対局'}。勝敗不明の対局は勝ち側の検索に含めません。</p>
           <p className="archive-scope" role="status">{archiveFiltersSaved?'検索条件はこのブラウザーに自動保存されます。日付の対局は「指定日を取得」で読み込みます。':'検索条件を保存できません。このタブ内でのみ保持されます。'}</p>
           <div className="filters">
@@ -456,6 +506,7 @@ export default function App() {
             <label>レート下限（両者）<input type="number" value={minRate} onChange={(event) => setMinRate(event.target.value)} placeholder="例 2500" /></label>
             <label>レート上限（両者）<input type="number" value={maxRate} onChange={(event) => setMaxRate(event.target.value)} placeholder="例 4000" /></label>
             <label>並び順<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="new">新しい順</option><option value="high">上位レート順</option><option value="low">下位レート順</option></select></label>
+            {rankControls}
             <label className="favorite-filter"><input type="checkbox" checked={favoriteOnly} onChange={(event) => setFavoriteOnly(event.target.checked)} />お気に入りAIのみ</label>
           </div>
           <details className="recent-games"><summary>最近見た対局（{recent.length}）</summary>{recent.length ? <ul>{recent.map((id) => <li key={id}><button disabled={!games.some((game) => game.id === id)} onClick={() => openArchivedGame(id)}>{games.find((game) => game.id === id)?.black ?? id} {games.find((game) => game.id === id) ? `vs ${games.find((game) => game.id === id)?.white}` : '（一覧外）'}</button></li>)}</ul> : <p>まだありません。</p>}</details>

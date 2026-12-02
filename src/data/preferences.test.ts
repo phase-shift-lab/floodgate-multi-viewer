@@ -1,7 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addRecent, DEFAULT_ARCHIVE_FILTERS, loadArchiveFilters, loadFavorites, loadRecent, loadSettings, readShareState, saveArchiveFilters, saveFavorites, saveSettings, shareUrl } from './preferences';
+import { addRecent, DEFAULT_ARCHIVE_FILTERS, loadArchiveFilters, loadRankFilter, normalizeRankLimit, saveRankFilter, loadFavorites, loadRecent, loadSettings, readShareState, saveArchiveFilters, saveFavorites, saveSettings, shareUrl } from './preferences';
 
 describe('preferences', () => {
+  it('レート上位の条件を既定20位・両者で読み込み、不正値を既定へ戻す',()=>{
+    localStorage.removeItem('fgmv:rank-filter:v1');
+    expect(loadRankFilter()).toEqual({enabled:false,limit:20,scope:'both'});
+    expect(saveRankFilter({enabled:true,limit:5,scope:'either'})).toBe(true);
+    expect(loadRankFilter()).toEqual({enabled:true,limit:5,scope:'either'});
+    localStorage.setItem('fgmv:rank-filter:v1',JSON.stringify({enabled:'yes',limit:0,scope:'x'}));
+    expect(loadRankFilter()).toEqual({enabled:false,limit:20,scope:'both'});
+    expect([normalizeRankLimit('12'),normalizeRankLimit(''),normalizeRankLimit('1.5'),normalizeRankLimit('1000')]).toEqual([12,undefined,undefined,undefined]);
+  });
   it('3局を保存・共有し、非対応の局数は既定値へ戻す',()=>{
     saveSettings({...loadSettings(),boardCount:3});expect(loadSettings().boardCount).toBe(3);
     expect(readShareState(new URL(shareUrl({boards:3})).search).boards).toBe(3);

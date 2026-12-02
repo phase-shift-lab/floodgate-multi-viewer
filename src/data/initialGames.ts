@@ -4,13 +4,13 @@ import {loadGame,type GameResult} from './client';
 import {CompletedGames} from './completedGames';
 
 /** Verify at most four zero-ply automatic candidates before exposing a board. */
-export async function initialGames(catalog:GameSummary[],count:number,completed:CompletedGames,signal:AbortSignal,sharedId?:string,load=loadGame) {
+export async function initialGames(catalog:GameSummary[],count:number,completed:CompletedGames,signal:AbortSignal,sharedId?:string,load=loadGame,eligible?:(game:GameSummary)=>boolean) {
   let games=completed.apply(catalog);
   const verified=new Set<string>(),excluded=new Set<string>();
   const targetCount=Math.max(0,count-(games.some(game=>game.id===sharedId)?1:0));
   for(let attempt=0;attempt<4;attempt++) {
     if(signal.aborted)throw new DOMException('対局確認を中止しました','AbortError');
-    const candidates=selectFeaturedGames(games.filter(game=>game.id!==sharedId&&!excluded.has(game.id)),targetCount);
+    const candidates=selectFeaturedGames(games.filter(game=>game.id!==sharedId&&!excluded.has(game.id)),targetCount,eligible);
     const candidate=candidates.find(game=>game.live&&game.moves===0&&!verified.has(game.id));
     if(!candidate)break;
     const controller=new AbortController();

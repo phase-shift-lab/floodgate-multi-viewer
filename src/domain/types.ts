@@ -27,6 +27,9 @@ export interface GameSummary {
   white: string;
   blackRate?: number;
   whiteRate?: number;
+  /** Competition rank in the Floodgate rating table (1 = highest). */
+  blackRank?: number;
+  whiteRank?: number;
   startedAt: string;
   endedAt?: string;
   live: boolean;

@@ -15,8 +15,28 @@ export function compareGames(a: GameSummary, b: GameSummary): number {
     || b.startedAt.localeCompare(a.startedAt);
 }
 
-export function selectFeaturedGames(games: GameSummary[], count: number): GameSummary[] {
-  games = games.filter((game) => game.live || game.moves !== 0);
+export type RankScope = 'both' | 'either';
+export interface RankFilter { enabled: boolean; limit: number; scope: RankScope }
+export const DEFAULT_RANK_LIMIT = 20;
+export const MAX_RANK_LIMIT = 999;
+
+export function hasRankData(games: GameSummary[]): boolean {
+  return games.some((game) => game.blackRank !== undefined || game.whiteRank !== undefined);
+}
+
+export function matchesRank(game: GameSummary, limit: number, scope: RankScope): boolean {
+  const inside = [game.blackRank, game.whiteRank].map((rank) => rank !== undefined && rank <= limit);
+  return scope === 'both' ? inside.every(Boolean) : inside.some(Boolean);
+}
+
+/** Returns a predicate only when the filter is on and rating ranks are known; otherwise no filtering applies. */
+export function rankPredicate(filter: RankFilter, games: GameSummary[]): ((game: GameSummary) => boolean) | undefined {
+  if (!filter.enabled || !hasRankData(games)) return undefined;
+  return (game) => matchesRank(game, filter.limit, filter.scope);
+}
+
+export function selectFeaturedGames(games: GameSummary[], count: number, eligible?: (game: GameSummary) => boolean): GameSummary[] {
+  games = games.filter((game) => (game.live || game.moves !== 0) && (!eligible || eligible(game)));
   const selected: GameSummary[] = [];
   const used = new Map<string, number>();
   const liveGames=games.filter(game=>game.live);
@@ -54,13 +74,13 @@ export function selectFeaturedGames(games: GameSummary[], count: number): GameSu
 }
 
 /** Replace only confirmed finished slots, keeping positions and protected views. */
-export function replaceFinishedSlots<T extends {id:string;pinned:boolean}>(slots:T[], games:GameSummary[], protectedIds:Set<string>): T[] {
+export function replaceFinishedSlots<T extends {id:string;pinned:boolean}>(slots:T[], games:GameSummary[], protectedIds:Set<string>, eligible?:(game:GameSummary)=>boolean): T[] {
   const excluded=new Set(slots.map(slot=>slot.id));
   let changed=false;
   const next=slots.map(slot=>{
     const game=games.find(game=>game.id===slot.id);
     if(slot.pinned || protectedIds.has(slot.id) || !game || game.live)return slot;
-    const replacement=selectFeaturedGames(games.filter(game=>!excluded.has(game.id)),1)[0];
+    const replacement=selectFeaturedGames(games.filter(game=>!excluded.has(game.id)),1,eligible)[0];
     if(!replacement)return slot;
     excluded.add(replacement.id);changed=true;
     return {...slot,id:replacement.id,pinned:false};
