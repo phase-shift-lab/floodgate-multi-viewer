@@ -493,7 +493,7 @@ export default function App() {
 
         {view === 'archive' && <section className="archive-search" aria-labelledby="archive-title">
           <div className="section-title"><div><span className="eyebrow">ARCHIVE</span><h2 id="archive-title">過去対局を探す</h2></div><span>{filteredGames.length}局</span></div>
-          <div className="archive-quick-actions"><button className="archive-white-win" aria-pressed={resultFilter==='後手'&&!rankFilter.enabled} onClick={()=>setResultFilter('後手')}>後手勝ちを探す</button><button className="archive-white-win archive-top-white-win" aria-pressed={resultFilter==='後手'&&rankFilter.enabled} onClick={findTopWhiteWins}>上位の後手勝ちを探す</button></div>
+          <div className="archive-quick-actions"><button className="archive-white-win" aria-pressed={resultFilter==='後手'&&!rankFilter.enabled} onClick={()=>{setResultFilter('後手');if(rankFilter.enabled)changeRankFilter({...rankFilter,enabled:false});}}>後手勝ちを探す</button><button className="archive-white-win archive-top-white-win" aria-pressed={resultFilter==='後手'&&rankFilter.enabled} onClick={findTopWhiteWins}>上位の後手勝ちを探す</button></div>
           {rankUnavailableNotice}
           <p className="archive-scope" role="status">検索対象：{(archiveSearch?.fixture??status==='fixture')?'同梱データ（指定日の実データではありません）':archiveSearch?archiveSearch.date+'の取得済み対局':'この画面に取得済みの対局'}。勝敗不明の対局は勝ち側の検索に含めません。</p>
           <p className="archive-scope" role="status">{archiveFiltersSaved?'検索条件はこのブラウザーに自動保存されます。日付の対局は「指定日を取得」で読み込みます。':'検索条件を保存できません。このタブ内でのみ保持されます。'}</p>

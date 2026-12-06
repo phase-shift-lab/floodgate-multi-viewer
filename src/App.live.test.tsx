@@ -277,3 +277,18 @@ it('ライブで上位のみを有効にすると、条件外の自動選択盤�
   await act(async()=>{fireEvent.click(screen.getByRole('checkbox',{name:'レート上位のみ'}));});
   expect(screen.getByRole('button',{name:'対局を選ぶ'})).toHaveTextContent('TopA vs TopB');
 });
+
+it('後手勝ちを探すはレート上位のチェックを外して選択状態になる',async()=>{
+  localStorage.setItem('fgmv:rank-filter:v1',JSON.stringify({enabled:true,limit:20,scope:'both'}));
+  const games=[{...fixtureSummaries[0],id:'w-top',black:'TopB',live:false,result:'後手勝ち',blackRank:1,whiteRank:2},{...fixtureSummaries[0],id:'w-low',black:'LowB',live:false,result:'後手勝ち',blackRank:50,whiteRank:60}];
+  vi.mocked(loadCatalog).mockResolvedValue({games,fixture:false,stale:false,fetchedAt:new Date()});
+  vi.mocked(loadGame).mockImplementation(async summary=>({game:{...fixtureGames[0],...summary},fixture:false,stale:false,fetchedAt:new Date()}));
+  await act(async()=>{render(<App/>);});
+  fireEvent.click(screen.getAllByRole('button',{name:'過去対局'})[0]);
+  expect(document.querySelectorAll('.archive-list button')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button',{name:'後手勝ちを探す'}));
+  expect(screen.getByRole('checkbox',{name:'レート上位のみ'})).not.toBeChecked();
+  expect(screen.getByRole('button',{name:'後手勝ちを探す'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('button',{name:'上位の後手勝ちを探す'})).toHaveAttribute('aria-pressed','false');
+  expect(document.querySelectorAll('.archive-list button')).toHaveLength(2);
+});

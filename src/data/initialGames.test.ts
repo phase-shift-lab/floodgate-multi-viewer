@@ -36,3 +36,11 @@ it('cancels a slow check after three seconds and leaves no timer or completion b
   await vi.advanceTimersByTimeAsync(3000);const checked=await pending;
   expect(checked.excluded.has('game0')).toBe(true);expect(vi.getTimerCount()).toBe(0);
 });
+it('stops all startup checks after the four-second total budget',async()=>{
+  vi.useFakeTimers();
+  const load=vi.fn((_game,signal:AbortSignal)=>new Promise<GameResult>((_resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')))));
+  const games=Array.from({length:4},(_,i)=>source('game'+i));
+  const pending=initialGames(games,4,new CompletedGames(),new AbortController().signal,undefined,load);
+  await vi.advanceTimersByTimeAsync(4000);const checked=await pending;
+  expect(load).toHaveBeenCalledTimes(2);expect(checked.excluded.size).toBe(4);expect(vi.getTimerCount()).toBe(0);
+});

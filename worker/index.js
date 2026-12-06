@@ -2,7 +2,10 @@
 
 const UPSTREAM = 'https://wdoor.c.u-tokyo.ac.jp';
 const ALLOWED_ORIGINS = new Set(['https://phase-shift-lab.github.io', 'http://localhost:5173']);
-const FETCH_TIMEOUT_MS = 8_000;
+const FETCH_TIMEOUT_MS = 5_000;
+/** After an upstream failure, answer from cache (or 503) at once instead of waiting again. */
+const UPSTREAM_DOWN_SECONDS = 60;
+const DOWN_KEY = `${UPSTREAM}/__fgmv/upstream-down`;
 const STALE_RETENTION_SECONDS = 86_400;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const CSA_PATTERN = /^wdoor\+[^/\\]+\+(\d{14})\.csa$/i;
@@ -62,9 +65,9 @@ function json(data, status, origin) {
 }
 
 export function cachePolicy(path) {
-  if (path.includes('/rating/')) return { browser: 'public, max-age=3600', edgeSeconds: 21_600 };
-  if (path.endsWith('.csa')) return { browser: 'no-store', edgeSeconds: 3 };
-  return { browser: 'public, max-age=5', edgeSeconds: 15 };
+  if (path.includes('/rating/')) return { browser: 'public, max-age=3600', edgeSeconds: 21_600, swrSeconds: 86_400 };
+  if (path.endsWith('.csa')) return { browser: 'no-store', edgeSeconds: 3, swrSeconds: 120 };
+  return { browser: 'public, max-age=5', edgeSeconds: 15, swrSeconds: 120 };
 }
 
 export function cachedResponseIsFresh(response, edgeSeconds, now = Date.now()) {
@@ -73,20 +76,12 @@ export function cachedResponseIsFresh(response, edgeSeconds, now = Date.now()) {
   return Number.isFinite(cachedAt) && age >= 0 && age <= edgeSeconds * 1_000;
 }
 
-async function fetchWithTimeout(url) {
-  let lastError;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    try {
-      const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'text/plain,text/html', 'User-Agent': 'FloodgateMultiViewer/1.0 (+GitHub Pages)' } });
-      if (response.ok || (response.status < 500 && response.status !== 429)) return response;
-      lastError = new Error(`upstream ${response.status}`);
-    } catch (error) { lastError = error; }
-    finally { clearTimeout(timer); }
-    if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw lastError ?? new Error('upstream unavailable');
+async function fetchWithTimeout(url, fetcher = fetch) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetcher(url, { signal: controller.signal, headers: { Accept: 'text/plain,text/html', 'User-Agent': 'FloodgateMultiViewer/1.0 (+GitHub Pages)' } });
+  } finally { clearTimeout(timer); }
 }
 
 function decorate(response, origin, stale, cacheControl) {
@@ -97,21 +92,52 @@ function decorate(response, origin, stale, cacheControl) {
   return new Response(response.body, { status: response.status, headers });
 }
 
-async function proxy(path, context, origin) {
+function cacheAgeMs(response, now) {
+  const cachedAt = Date.parse(response?.headers.get('X-FGMV-Cached-At') ?? '');
+  return Number.isFinite(cachedAt) && now >= cachedAt ? now - cachedAt : Infinity;
+}
+
+/**
+ * Serve cached data without waiting whenever possible: fresh cache as is, recent cache while refreshing
+ * in the background, and anything cached (or an immediate 503) while the upstream is known to be down.
+ */
+export async function proxy(path, context, origin, deps = {}) {
+  const cache = deps.cache ?? caches.default;
+  const fetcher = deps.fetcher ?? fetch;
+  const now = deps.now ?? Date.now();
   const policy = cachePolicy(path);
   const cacheKey = new Request(`${UPSTREAM}${path}`);
-  const cached = await caches.default.match(cacheKey);
-  if (cached && cachedResponseIsFresh(cached, policy.edgeSeconds)) return decorate(cached, origin, false, policy.browser);
-  try {
-    const upstream = await fetchWithTimeout(cacheKey.url);
-    if (!upstream.ok) return cached ? decorate(cached, origin, true, policy.browser) : text(`Upstream ${upstream.status}`, upstream.status, origin);
-    const body = await upstream.arrayBuffer();
-    const stored = new Response(body, { headers: { 'Content-Type': upstream.headers.get('Content-Type') ?? (path.endsWith('.csa') ? 'text/plain; charset=utf-8' : 'text/html; charset=utf-8'), 'Cache-Control': `public, max-age=${STALE_RETENTION_SECONDS}`, 'X-FGMV-Cached-At': new Date().toISOString() } });
-    context.waitUntil(caches.default.put(cacheKey, stored.clone()));
-    return decorate(stored, origin, false, policy.browser);
-  } catch {
-    return cached ? decorate(cached, origin, true, policy.browser) : text('Upstream unavailable', 503, origin);
+  const cached = await cache.match(cacheKey);
+  const age = cacheAgeMs(cached, now);
+  if (cached && age <= policy.edgeSeconds * 1_000) return decorate(cached, origin, false, policy.browser);
+  const downMarker = await cache.match(new Request(DOWN_KEY));
+  const down = cacheAgeMs(downMarker, now) <= UPSTREAM_DOWN_SECONDS * 1_000;
+  const markDown = () => cache.put(new Request(DOWN_KEY), new Response('down', { headers: { 'Cache-Control': `public, max-age=${UPSTREAM_DOWN_SECONDS}`, 'X-FGMV-Cached-At': new Date(now).toISOString() } }));
+  const refresh = async () => {
+    try {
+      const upstream = await fetchWithTimeout(cacheKey.url, fetcher);
+      if (!upstream.ok) {
+        if (upstream.status >= 500 || upstream.status === 429) await markDown();
+        return { status: upstream.status };
+      }
+      const body = await upstream.arrayBuffer();
+      const stored = new Response(body, { headers: { 'Content-Type': upstream.headers.get('Content-Type') ?? (path.endsWith('.csa') ? 'text/plain; charset=utf-8' : 'text/html; charset=utf-8'), 'Cache-Control': `public, max-age=${STALE_RETENTION_SECONDS}`, 'X-FGMV-Cached-At': new Date(now).toISOString() } });
+      await Promise.all([cache.put(cacheKey, stored.clone()), down ? cache.delete(new Request(DOWN_KEY)) : undefined]);
+      return { stored };
+    } catch {
+      await markDown();
+      return {};
+    }
+  };
+  if (cached && (down || age <= policy.swrSeconds * 1_000)) {
+    if (!down) context.waitUntil(refresh());
+    return decorate(cached, origin, down && age > policy.swrSeconds * 1_000, policy.browser);
   }
+  if (down) return text('Upstream unavailable', 503, origin);
+  const result = await refresh();
+  if (result.stored) return decorate(result.stored, origin, false, policy.browser);
+  if (cached) return decorate(cached, origin, true, policy.browser);
+  return text(result.status ? `Upstream ${result.status}` : 'Upstream unavailable', result.status ?? 503, origin);
 }
 
 export function validStatsSessionId(value) {
