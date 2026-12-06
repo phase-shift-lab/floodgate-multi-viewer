@@ -44,7 +44,11 @@ export default function App() {
   },[panelRevision]);
   const recovery = restoredWatch ?? analysisRecovery;
   const share = useMemo(() => readShareState(), []);
+  const [shareReleased, setShareReleased] = useState(false);
+  const shareReleasedRef = useRef(false);
+  const activeShareGame = useCallback(() => (shareReleasedRef.current ? undefined : share.game), [share.game]);
   const manuallySelectedPastGames = useRef(new Set<string>());
+  const refreshCatalogRef = useRef<(() => void) | undefined>(undefined);
   const [savedSettings] = useState(loadSettings);
   const preferredBoardCount = useRef(savedSettings.boardCount);
   const [settings, setSettings] = useState<ViewerSettings>(() => {
@@ -90,7 +94,10 @@ export default function App() {
   const [rankLimitDraft, setRankLimitDraft] = useState(() => String(rankFilter.limit));
   const rankFilterRef = useRef(rankFilter);
   useEffect(() => { rankFilterRef.current = rankFilter; saveRankFilter(rankFilter); }, [rankFilter]);
-  const protectedSlotIds = useCallback(() => new Set([...dialogGames.current,...manuallySelectedPastGames.current,...(share.game?[share.game]:[]),...[...analysisSnapshots.current.values()].filter(panel=>!panel.followingLatest).map(panel=>panel.summary.id)]),[share.game]);
+  const protectedSlotIds = useCallback(() => {
+    const sharedId = activeShareGame();
+    return new Set([...dialogGames.current,...manuallySelectedPastGames.current,...(sharedId?[sharedId]:[]),...[...analysisSnapshots.current.values()].filter(panel=>!panel.followingLatest).map(panel=>panel.summary.id)]);
+  },[activeShareGame]);
   const analysisContext=useRef({slots,games,view,expanded,settings});
   useLayoutEffect(()=>{analysisContext.current={slots,games,view,expanded,settings};},[slots,games,view,expanded,settings]);
   const recordFinished = useCallback((game:GameSummary) => {
@@ -121,14 +128,15 @@ export default function App() {
       if(inFlight||controller.signal.aborted)return;
       inFlight=true;
       try {
+        const sharedId = activeShareGame();
         const result = await loadCatalog(controller.signal);
-        if(share.game&&!analysisRecovery&&sharedResolution.current==='pending') {
+        if(sharedId&&!analysisRecovery&&sharedResolution.current==='pending') {
           try {
-            const shared=await loadSharedGame(share.game,result.games,controller.signal);
+            const shared=await loadSharedGame(sharedId,result.games,controller.signal);
             if(controller.signal.aborted)return;
             setSharedResult(shared);
             sharedCache.current=shared;
-            result.games=[shared.game,...result.games.filter(game=>game.id!==share.game)];
+            result.games=[shared.game,...result.games.filter(game=>game.id!==sharedId)];
             sharedResolution.current='ready';
           }catch(error){
             if(controller.signal.aborted)return;
@@ -136,13 +144,13 @@ export default function App() {
             setShareError('共有された棋譜を開けませんでした。'+(error instanceof Error?error.message:'取得に失敗しました'));
           }
         }
-        if(sharedCache.current&&!result.games.some(game=>game.id===share.game))result.games=[sharedCache.current.game,...result.games];
-        if(share.game&&sharedResolution.current==='error') {
+        if(sharedId&&sharedCache.current&&!result.games.some(game=>game.id===sharedId))result.games=[sharedCache.current.game,...result.games];
+        if(sharedId&&sharedResolution.current==='error') {
           setGames(result.games);setStatus('error');return;
         }
         let initialExcluded=new Set<string>();
         if(!result.fixture&&!analysisRecovery&&!analysisContext.current.slots.length) {
-          const checked=await initialGames(result.games,settings.boardCount,completedGames,controller.signal,share.game,undefined,rankPredicate(rankFilterRef.current,result.games));
+          const checked=await initialGames(result.games,settings.boardCount,completedGames,controller.signal,sharedId,undefined,rankPredicate(rankFilterRef.current,result.games));
           result.games=checked.games;initialExcluded=checked.excluded;
         }else result.games=completedGames.apply(result.games);
         if(controller.signal.aborted)return;
@@ -153,7 +161,7 @@ export default function App() {
         setSlots((current) => {
           if (restoringInitial || studyingRef.current || Boolean(validation.current)) return current;
           if (!current.length) {
-            const shared=result.games.find(game=>game.id===share.game);
+            const shared=result.games.find(game=>game.id===sharedId);
             const featured = selectFeaturedGames(result.games.filter(game=>game.id!==shared?.id&&!initialExcluded.has(game.id)), settings.boardCount-(shared?1:0), rankPredicate(rankFilterRef.current,result.games));
             return [...(shared?[shared]:[]),...featured].map(game=>createSlot(game.id));
           }
@@ -168,11 +176,16 @@ export default function App() {
         if (!controller.signal.aborted && !STATIC_MODE) timeout = setTimeout(refresh, document.hidden ? 120_000 : 30_000);
       }
     };
+    refreshCatalogRef.current = () => {
+      if (STATIC_MODE) return;
+      if (timeout) clearTimeout(timeout);
+      void refresh();
+    };
     void refresh();
     const onVisibility = () => { if (STATIC_MODE) return; if (timeout) clearTimeout(timeout); timeout = setTimeout(refresh, document.hidden ? 120_000 : 1_000); };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => { controller.abort(); if (timeout) clearTimeout(timeout); document.removeEventListener('visibilitychange', onVisibility); };
-  }, [settings.autoSwitchFinished, settings.boardCount, share.game,completedGames,protectedSlotIds]);
+    return () => { refreshCatalogRef.current = undefined; controller.abort(); if (timeout) clearTimeout(timeout); document.removeEventListener('visibilitychange', onVisibility); };
+  }, [settings.autoSwitchFinished, settings.boardCount, activeShareGame,completedGames,protectedSlotIds]);
 
   useEffect(() => {
     saveSettings({...settings,boardCount:preferredBoardCount.current});
@@ -449,7 +462,70 @@ export default function App() {
     },undefined,signal);
   };
 
+  const releaseShareProtection = () => {
+    shareReleasedRef.current = true;
+    setShareReleased(true);
+    sharedCache.current = undefined;
+    if (sharedResolution.current === 'error') {
+      sharedResolution.current = 'ready';
+      setShareError('');
+      setStatus((current) => current === 'error' ? (games.length ? 'ready' : 'loading') : current);
+    }
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('game')) {
+        url.searchParams.delete('game');
+        url.searchParams.delete('ply');
+        url.searchParams.delete('view');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } catch { /* Ignore invalid location in non-browser environments. */ }
+  };
+
+  const returnToLatestLive = (resetAll: boolean) => {
+    if (studying || validating) return;
+    const wasLive = view === 'live';
+    setMenuOpen(false);
+    manuallySelectedPastGames.current.clear();
+    releaseShareProtection();
+    if (resetAll) setExpanded(undefined);
+    const eligible = rankPredicate(rankFilterRef.current, games);
+    setSlots((current) => {
+      if (resetAll || !current.length) {
+        const featured = selectFeaturedGames(games, settings.boardCount, eligible);
+        return featured.length ? featured.map((game) => createSlot(game.id)) : current;
+      }
+      const keptIds = new Set<string>();
+      const kept = current.map((slot) => {
+        const game = games.find((item) => item.id === slot.id);
+        if (game?.live) {
+          keptIds.add(slot.id);
+          return slot;
+        }
+        return undefined;
+      });
+      const needed = kept.filter((slot) => slot === undefined).length;
+      if (needed === 0) return current;
+      const pool = selectFeaturedGames(games.filter((game) => !keptIds.has(game.id)), needed, eligible);
+      return kept.map((slot, index) => {
+        if (slot) return slot;
+        const replacement = pool.shift();
+        return replacement ? createSlot(replacement.id) : current[index];
+      });
+    });
+    if (resetAll) {
+      activePanel.current = 0;
+      setSelectedPanel(0);
+    }
+    setView('live');
+    if (resetAll || wasLive) refreshCatalogRef.current?.();
+  };
+
   const changeView = (next: 'live' | 'archive') => {
+    if (next === 'live') {
+      returnToLatestLive(false);
+      return;
+    }
     setView(next); setMenuOpen(false);
   };
 
@@ -458,7 +534,7 @@ export default function App() {
       <div className="watch-shell">
       <a className="skip-link" href="#main">本文へ移動</a>
       <header className="site-header" onKeyDown={event=>{if(event.key==='Escape')setMenuOpen(false);}}>
-        <div className="title-block"><img className="dawn-logo" src={`${import.meta.env.BASE_URL}dawn.svg`} alt="夜明け"/><h1>Floodgate Multi Viewer</h1></div>
+        <button type="button" className="title-block title-home" disabled={studying || validating} title="最新のライブ対局を表示" aria-label="Floodgate Multi Viewer — 最新のライブ対局を表示" onClick={() => returnToLatestLive(true)}><img className="dawn-logo" src={`${import.meta.env.BASE_URL}dawn.svg`} alt=""/><span className="title-heading" role="heading" aria-level={1}>Floodgate Multi Viewer</span></button>
         <nav className="header-main-nav" aria-label="メインメニュー"><button disabled={studying || validating} className={view === 'live' ? 'active' : ''} onClick={() => changeView('live')}>ライブ</button><button disabled={studying || validating} className={view === 'archive' ? 'active' : ''} onClick={() => changeView('archive')}>過去対局</button></nav>
         {view==='live'&&<div className="workspace-toolbar" aria-label="観戦・解析操作">
           <div className="desktop-layout"><label><select aria-label="配置" value={workspaceLayout} onChange={e=>{const layout=e.target.value as WorkspaceLayout;setWorkspaceLayout(layout);try{localStorage.setItem('fgmv:layout:v1',layout);}catch{/* Optional preference. */}}}><option value="auto">自動</option><option value="stack">縦型</option><option value="side">横型</option></select></label></div>
@@ -520,8 +596,9 @@ export default function App() {
               if (!summary) return null;
               const realIndex = expanded !== undefined ? expanded : index;
               const restoredPanel = recovery?.slots[realIndex]?.summary.id === summary.id ? recovery.slots[realIndex] : undefined;
-              return <WorkspaceContext.Provider key={panelRevision+':'+(restoredWatch?.at??0)+':'+slot.instance+':'+slot.id} value={{layout:workspaceLayout,selected:studying||realIndex===(expanded??Math.min(selectedPanel,visibleSlots.length-1)),controlsTarget:recordControlsTarget,settingsTarget,closeSettings:()=>{setMenuOpen(false);document.querySelector<HTMLButtonElement>('.mobile-menu-toggle')?.focus({preventScroll:true});}}}><GamePanel onGameFinished={recordFinished} savedStudy={study?.game.id===summary.id?study:undefined} onResumeStudy={hasSavedStudy ? nodeId => void resumeStudy(false,realIndex,nodeId) : undefined} study={studying ? study : undefined} onStudyChange={setStudy} onReturnStudy={returnFromStudy} onSound={toggleSound} onDialogChange={changeDialog} suspended={studying || validating || autoRestoring} sound={sound} onStudy={(game,ply,snapshot,move,isCurrent) => startStudy(game,ply,snapshot,realIndex,move,isCurrent)} strictGame={slot.id===share.game&&!STATIC_MODE} initialGame={restoredPanel?.game??(slot.id===share.game?sharedResult?.game:undefined)} initialFollowingLatest={restoredPanel?.followingLatest}
-                summary={summary} stats={viewerStats?.games[summary.id]} games={games} defaultSpeed={restoredPanel?.speed ?? settings.playbackSeconds} initialPly={restoredPanel?.ply ?? (slot.id===share.game ? share.ply : undefined)} defaultFlipped={restoredPanel?.flipped ?? settings.orientation === 'white'} initialAnalysisEnabled={restoredPanel?.enabled} onAnalysisSnapshot={(snapshot) => { analysisSnapshots.current.set(realIndex, snapshot); }} onPrepareAnalysis={(signal) => preparePanelAnalysis(realIndex,signal)} pinned={slot.pinned} favoriteNames={favorites} onFavorite={toggleFavorite} onViewed={recordViewed} onSelect={(id) => {protectSelectedPastGame(id);setSlots((current) => current.map((value, position) => position === realIndex ? { ...value, id } : value));}} onPin={() => setSlots((current) => current.map((value, position) => position === realIndex ? { ...value, pinned: !value.pinned } : value))} onSpeedChange={(seconds) => setSettings((value) => ({ ...value, playbackSeconds: seconds }))} boardCount={settings.boardCount} fixture={slot.id===share.game&&sharedResult?sharedResult.fixture:status === 'fixture'} onOrientationChange={(flipped) => setSettings((value) => ({ ...value, orientation: flipped ? 'white' : 'black' }))} onExpand={() => setExpanded((value) => value === realIndex ? undefined : realIndex)} expanded={expanded === realIndex} /></WorkspaceContext.Provider>;
+              const sharedId = shareReleased ? undefined : share.game;
+              return <WorkspaceContext.Provider key={panelRevision+':'+(restoredWatch?.at??0)+':'+slot.instance+':'+slot.id} value={{layout:workspaceLayout,selected:studying||realIndex===(expanded??Math.min(selectedPanel,visibleSlots.length-1)),controlsTarget:recordControlsTarget,settingsTarget,closeSettings:()=>{setMenuOpen(false);document.querySelector<HTMLButtonElement>('.mobile-menu-toggle')?.focus({preventScroll:true});}}}><GamePanel onGameFinished={recordFinished} savedStudy={study?.game.id===summary.id?study:undefined} onResumeStudy={hasSavedStudy ? nodeId => void resumeStudy(false,realIndex,nodeId) : undefined} study={studying ? study : undefined} onStudyChange={setStudy} onReturnStudy={returnFromStudy} onSound={toggleSound} onDialogChange={changeDialog} suspended={studying || validating || autoRestoring} sound={sound} onStudy={(game,ply,snapshot,move,isCurrent) => startStudy(game,ply,snapshot,realIndex,move,isCurrent)} strictGame={slot.id===sharedId&&!STATIC_MODE} initialGame={restoredPanel?.game??(slot.id===sharedId?sharedResult?.game:undefined)} initialFollowingLatest={restoredPanel?.followingLatest}
+                summary={summary} stats={viewerStats?.games[summary.id]} games={games} defaultSpeed={restoredPanel?.speed ?? settings.playbackSeconds} initialPly={restoredPanel?.ply ?? (slot.id===sharedId ? share.ply : undefined)} defaultFlipped={restoredPanel?.flipped ?? settings.orientation === 'white'} initialAnalysisEnabled={restoredPanel?.enabled} onAnalysisSnapshot={(snapshot) => { analysisSnapshots.current.set(realIndex, snapshot); }} onPrepareAnalysis={(signal) => preparePanelAnalysis(realIndex,signal)} pinned={slot.pinned} favoriteNames={favorites} onFavorite={toggleFavorite} onViewed={recordViewed} onSelect={(id) => {protectSelectedPastGame(id);setSlots((current) => current.map((value, position) => position === realIndex ? { ...value, id } : value));}} onPin={() => setSlots((current) => current.map((value, position) => position === realIndex ? { ...value, pinned: !value.pinned } : value))} onSpeedChange={(seconds) => setSettings((value) => ({ ...value, playbackSeconds: seconds }))} boardCount={settings.boardCount} fixture={slot.id===sharedId&&sharedResult?sharedResult.fixture:status === 'fixture'} onOrientationChange={(flipped) => setSettings((value) => ({ ...value, orientation: flipped ? 'white' : 'black' }))} onExpand={() => setExpanded((value) => value === realIndex ? undefined : realIndex)} expanded={expanded === realIndex} /></WorkspaceContext.Provider>;
             })}
           </div>}
         </section>}

@@ -41,9 +41,12 @@ a { color:var(--accent); }
 .watch-shell[hidden] { display:none; }
 .site-header { min-height:88px; display:grid; grid-template-columns:minmax(250px,1fr) auto minmax(250px,1fr); align-items:center; gap:1.5rem; padding:1rem clamp(1rem,3vw,3rem); background:color-mix(in srgb,var(--paper),transparent 3%); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20; backdrop-filter:blur(12px); }
 .title-block { display:flex; align-items:center; gap:.8rem; min-width:0; }
+.title-home { border:0; background:transparent; color:inherit; padding:0; text-align:left; cursor:pointer; border-radius:.35rem; }
+.title-home:hover:not(:disabled) { opacity:.82; }
+.title-home:disabled { cursor:default; opacity:.6; }
 .mark { width:2.7rem; height:2.7rem; display:grid; place-items:center; flex:0 0 auto; color:white; background:var(--accent); border-radius:.25rem; font-family:'Yu Mincho','Hiragino Mincho ProN',serif; font-size:1.35rem; box-shadow:inset 0 0 0 2px rgb(255 255 255 / 30%); }
 h1,h2,p { margin:0; }
-h1 { font:700 clamp(1.05rem,2vw,1.35rem)/1.2 'Yu Mincho','Hiragino Mincho ProN',serif; letter-spacing:.02em; }
+h1,.title-heading { font:700 clamp(1.05rem,2vw,1.35rem)/1.2 'Yu Mincho','Hiragino Mincho ProN',serif; letter-spacing:.02em; }
 .title-block p { font-size:.72rem; color:var(--muted); margin-top:.18rem; letter-spacing:.05em; }
 .site-header nav { display:flex; gap:.2rem; background:var(--paper-2); padding:.25rem; border-radius:.6rem; }
 .site-header nav button { border:0; background:transparent; color:var(--muted); min-width:6rem; }
@@ -460,7 +463,7 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
   .site-header { position:relative; min-height:0; grid-template-columns:minmax(0,1fr) auto; gap:.3rem; padding:.2rem .45rem; }
   .title-block { gap:.4rem; }
   .mark { width:1.7rem; height:1.7rem; font-size:1rem; }
-  .title-block h1 { font-size:.93rem; white-space:nowrap; }
+  .title-block h1,.title-block .title-heading { font-size:.93rem; white-space:nowrap; }
   .header-summary { justify-content:flex-start; flex-wrap:nowrap; gap:.35rem; font-size:.52rem; margin-top:.1rem; }
   .header-summary > span:nth-of-type(n+2) { display:none; }
   .mobile-menu-toggle { display:block; min-height:34px; padding:.25rem .5rem; font-size:.75rem; }
@@ -702,7 +705,7 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
 }
 /* Enlarged text may wrap controls; it must not widen the page. */
 .title-block,.title-block > div { min-width:0; }
-.title-block h1,.header-summary { overflow:hidden; text-overflow:ellipsis; }
+.title-block h1,.title-block .title-heading,.header-summary { overflow:hidden; text-overflow:ellipsis; }
 .unified-panel .players > div { grid-template-columns:auto minmax(0,1fr) minmax(0,auto) auto; }
 .unified-panel .player-rating { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .unified-caption { flex-wrap:wrap; }
@@ -729,7 +732,7 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
 }
 @media(min-width:768px) and (max-width:1023px) {
  .app-shell .site-header { grid-template-columns:minmax(0,1fr) auto; min-height:52px; gap:.3rem; padding:.25rem .6rem; }
- .site-header .title-block h1 { font-size:1rem; }
+ .site-header .title-block h1,.site-header .title-block .title-heading { font-size:1rem; }
  .site-header .header-summary { justify-content:flex-start; }
  .mobile-menu-toggle { display:block; min-height:34px; padding:.25rem .5rem; font-size:.75rem; }
  .header-menu { display:none; position:absolute; z-index:40; top:100%; left:.5rem; right:.5rem; padding:.6rem; border:1px solid var(--line); border-radius:.5rem; background:var(--paper); box-shadow:var(--shadow); }
@@ -947,7 +950,7 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
 .integrated-app .watch-shell { height:100dvh; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 .integrated-app .site-header { display:flex; align-items:center; flex:none; position:relative; min-height:58px; height:58px; padding:5px 12px; gap:10px; z-index:30; }
 .integrated-app .title-block { display:flex; align-items:center; gap:8px; flex:none; }
-.integrated-app .title-block h1 { font-size:21px; white-space:nowrap; margin:0; }
+.integrated-app .title-block h1,.integrated-app .title-block .title-heading { font-size:21px; white-space:nowrap; margin:0; }
 .dawn-logo { width:32px; height:32px; flex:none; }
 .integrated-app .site-header .header-main-nav { display:flex; width:auto; gap:4px; flex:none; }
 .integrated-app .header-main-nav button { min-height:44px; font-size:13px; padding:4px 10px; flex:none; }
@@ -1051,15 +1054,15 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
 @media(max-width:1099px) { .integrated-app .boards:not(.count-4) { grid-template-columns:minmax(0,1fr); } }
 @media(min-width:768px) and (max-width:2100px) { .integrated-app[data-layout=side] .boards.count-4 .workspace-body { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) 110px; } }
 @media(max-width:1250px) and (min-width:768px) {
- .integrated-app .title-block h1 { font-size:17px; }
+ .integrated-app .title-block h1,.integrated-app .title-block .title-heading { font-size:17px; }
  .integrated-app .site-header { gap:6px; }
  .workspace-toolbar label>span { display:none; }
 }
-@media(max-width:1000px) and (min-width:768px) { .integrated-app .title-block h1 { font-size:0; } .integrated-app .title-block h1::after { content:'Floodgate'; font-size:16px; } }
+@media(max-width:1000px) and (min-width:768px) { .integrated-app .title-block h1,.integrated-app .title-block .title-heading { font-size:0; } .integrated-app .title-block h1::after,.integrated-app .title-block .title-heading::after { content:'Floodgate'; font-size:16px; } }
 @media(max-width:767px) {
  .integrated-app .site-header { height:50px; min-height:50px; padding:3px 6px; gap:5px; }
  .integrated-app .title-block { gap:0; }
- .integrated-app .title-block h1,.integrated-app .site-header .header-main-nav,.integrated-app .desktop-layout { display:none; }
+ .integrated-app .title-block h1,.integrated-app .title-block .title-heading,.integrated-app .site-header .header-main-nav,.integrated-app .desktop-layout { display:none; }
  .dawn-logo { width:26px; height:26px; }
  .integrated-app .mobile-navigation { display:flex; width:100%; }
  .integrated-app .mobile-layout { display:block; }

@@ -292,3 +292,44 @@ it('後手勝ちを探すはレート上位のチェックを外して選択状�
   expect(screen.getByRole('button',{name:'上位の後手勝ちを探す'})).toHaveAttribute('aria-pressed','false');
   expect(document.querySelectorAll('.archive-list button')).toHaveLength(2);
 });
+
+it.each(['live','title'])('過去対局の閲覧中に%sボタンで最新の注目ライブへ戻る',async trigger=>{
+  localStorage.setItem('fgmv:settings:v1',JSON.stringify({boardCount:1,autoSwitchFinished:true}));
+  const past={...fixtureSummaries[0],id:'past-game',black:'Archived',white:'OldWhite',live:false,moves:2,result:'後手勝ち'};
+  const live={...fixtureSummaries[1],id:'live-game',black:'CurrentLive',white:'LiveWhite',live:true,moves:2};
+  vi.mocked(loadCatalog).mockResolvedValue({games:[past,live],fixture:false,stale:false,fetchedAt:new Date()});
+  vi.mocked(loadGame).mockImplementation(async summary=>({game:{...fixtureGames[0],...summary,moveList:fixtureGames[0].moveList.slice(0,2)},fixture:false,stale:false,fetchedAt:new Date()}));
+  await act(async()=>{render(<App/>);});
+  fireEvent.click(screen.getAllByRole('button',{name:'過去対局'})[0]);
+  const pastButton=[...document.querySelectorAll<HTMLButtonElement>('.archive-list button')].find(button=>button.textContent?.includes('Archived'))!;
+  await act(async()=>{fireEvent.click(pastButton);});
+  expect(screen.getByRole('button',{name:'対局を選ぶ'})).toHaveTextContent('終局 · Archived');
+  const callsBefore=vi.mocked(loadCatalog).mock.calls.length;
+  const target=trigger==='live'
+    ? screen.getAllByRole('button',{name:'ライブ'})[0]
+    : screen.getByRole('button',{name:/Floodgate Multi Viewer/});
+  await act(async()=>{fireEvent.click(target);});
+  expect(screen.getByRole('button',{name:'対局を選ぶ'})).toHaveTextContent('LIVE · CurrentLive');
+  expect(vi.mocked(loadCatalog).mock.calls.length).toBeGreaterThan(callsBefore);
+});
+
+it('共有URLの過去対局やピン留め・単局拡大状態からタイトル/ロゴで最新ライブへリセットする',async()=>{
+  const shared={...fixtureSummaries[0],id:'wdoor+floodgate-900-0+SharedPast+WhiteA+20261101000000',black:'SharedPast',white:'WhiteA',live:false,moves:2,result:'先手勝ち'};
+  const live1={...fixtureSummaries[1],id:'live-1',black:'LiveOne',white:'White1',live:true,moves:2,blackRate:4200,whiteRate:4200};
+  const live2={...fixtureSummaries[2],id:'live-2',black:'LiveTwo',white:'White2',live:true,moves:2,blackRate:4000,whiteRate:4000};
+  history.replaceState(null,'','/?game='+encodeURIComponent(shared.id)+'&view=archive&ply=2&boards=2');
+  vi.mocked(loadCatalog).mockResolvedValue({games:[live1,live2],fixture:false,stale:false,fetchedAt:new Date()});
+  vi.mocked(loadGame).mockImplementation(async summary=>({game:{...fixtureGames[0],...summary,live:summary.id!==shared.id,moveList:fixtureGames[0].moveList.slice(0,2)},fixture:false,stale:false,fetchedAt:new Date()}));
+  await act(async()=>{render(<App/>);});
+  expect(screen.getAllByRole('button',{name:'対局を選ぶ'})[0]).toHaveTextContent('終局 · SharedPast');
+  fireEvent.click(screen.getAllByRole('button',{name:'対局を選ぶ'})[0]);
+  fireEvent.click(screen.getByText('その他の操作'));
+  fireEvent.click(screen.getByRole('button',{name:'単局拡大'}));
+  expect(screen.getAllByRole('button',{name:'対局を選ぶ'})).toHaveLength(1);
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:/Floodgate Multi Viewer/}));});
+  const panels=screen.getAllByRole('button',{name:'対局を選ぶ'});
+  expect(panels).toHaveLength(2);
+  expect(panels[0]).toHaveTextContent('LIVE · LiveOne');
+  expect(panels[1]).toHaveTextContent('LIVE · LiveTwo');
+  expect(window.location.search).not.toContain('game=');
+});
