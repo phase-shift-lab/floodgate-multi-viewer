@@ -37,10 +37,24 @@ function localDate(date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 
+function previousDate(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
+}
+
+/** The day's rating table is published after the date rolls over; fall back to the previous day on 404. */
+export async function fetchRatings(date: string, signal: AbortSignal): Promise<{ text: string; stale: boolean }> {
+  try { return await fetchText(`/api/ratings?date=${encodeURIComponent(date)}`, signal, 1); }
+  catch (error) {
+    if (signal.aborted || !(error instanceof DataError) || error.status !== 404) throw error;
+    return fetchText(`/api/ratings?date=${encodeURIComponent(previousDate(date))}`, signal, 1);
+  }
+}
+
 async function loadRatedCatalog(path: string, date: string, signal: AbortSignal): Promise<CatalogResult> {
   const [catalog, rating] = await Promise.allSettled([
     fetchText(path, signal),
-    fetchText(`/api/ratings?date=${encodeURIComponent(date)}`, signal, 1),
+    fetchRatings(date, signal),
   ]);
   if (catalog.status === 'rejected') throw catalog.reason;
   const parsed = parseGameListHtml(catalog.value.text);

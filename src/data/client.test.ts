@@ -49,3 +49,15 @@ it('shared records bypass today and never substitute fixture moves on failure',a
  for(const bad of ['../file','wdoor+g+A+B+20261101000000/other','wdoor+g+A+B+20261101000000?x=1','wdoor+g+A+B+20261101000000%2Fcsa'])await expect(loadSharedGame(bad,[],signal)).rejects.toThrow();
  expect(fetchMock).not.toHaveBeenCalled();
 });
+
+it('falls back to the previous day rating table when the day table is not published yet',async()=>{
+ vi.stubEnv('VITE_API_BASE','https://relay.example');vi.resetModules();
+ const fetchMock=vi.fn(async(url:string)=>(url.endsWith('date=2026-12-08')||url.endsWith('date=2026-03-01'))?new Response('Upstream 404',{status:404}):new Response('prev'));
+ vi.stubGlobal('fetch',fetchMock);
+ const {fetchRatings}=await import('./client');
+ const signal=new AbortController().signal;
+ expect((await fetchRatings('2026-12-08',signal)).text).toBe('prev');
+ expect(fetchMock.mock.calls.map(call=>call[0])).toEqual(['https://relay.example/api/ratings?date=2026-12-08','https://relay.example/api/ratings?date=2026-12-07']);
+ expect((await fetchRatings('2026-03-01',signal)).text).toBe('prev');
+ expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('date=2026-02-28');
+});
