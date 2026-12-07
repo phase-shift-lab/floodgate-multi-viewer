@@ -20,6 +20,18 @@ interface Slot { id: string; pinned: boolean; instance:number }
 let slotInstance=0;
 const createSlot=(id:string,pinned=false):Slot=>({id,pinned,instance:++slotInstance});
 
+function resolveSupportUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export default function App() {
   const [study,setStudy] = useState<StudySession>();
   const [studying,setStudying] = useState(false);
@@ -529,6 +541,8 @@ export default function App() {
     setView(next); setMenuOpen(false);
   };
 
+  const supportUrl = resolveSupportUrl(import.meta.env.VITE_SUPPORT_URL);
+
   return (
     <div data-layout={workspaceLayout} className={`app-shell integrated-app${liveViewClass}${studying ? ' unified-studying' : ''}`}>
       <div className="watch-shell">
@@ -541,7 +555,10 @@ export default function App() {
           <label><select aria-label="表示局数" value={settings.boardCount} disabled={studying||validating} onChange={e=>setBoardCount(Number(e.target.value) as BoardCount)}>{BOARD_COUNTS.map(n=><option key={n} value={n}>{n}局</option>)}</select></label>
           <div className="workspace-analysis-controls" ref={setRecordControlsTarget}/>
         </div>}
-        <button className="mobile-menu-toggle" aria-label="表示と設定" aria-expanded={menuOpen} aria-controls="header-menu" onClick={() => setMenuOpen(open => !open)}>⚙</button>
+        <div className="header-right-actions">
+          {supportUrl && <a className="support-link" href={supportUrl} target="_blank" rel="noopener noreferrer" title="開発を応援する" aria-label="開発を応援（外部サイト）"><span className="support-link-mark" aria-hidden="true">♥</span><span className="support-link-text">開発を応援</span></a>}
+          <button className="mobile-menu-toggle" aria-label="表示と設定" aria-expanded={menuOpen} aria-controls="header-menu" onClick={() => setMenuOpen(open => !open)}>⚙</button>
+        </div>
         <div id="header-menu" className={`header-menu${menuOpen ? ' is-open' : ''}`}>
           <nav className="mobile-navigation" aria-label="画面切替"><button disabled={studying || validating} className={view === 'live' ? 'active' : ''} onClick={() => changeView('live')}>ライブ</button><button disabled={studying || validating} className={view === 'archive' ? 'active' : ''} onClick={() => changeView('archive')}>過去対局</button></nav>
           <div className="mobile-layout"><label><span>配置</span><select aria-label="スマホの配置" value={workspaceLayout} onChange={e=>{const layout=e.target.value as WorkspaceLayout;setWorkspaceLayout(layout);try{localStorage.setItem('fgmv:layout:v1',layout);}catch{/* Optional preference. */}}}><option value="auto">自動</option><option value="stack">縦型</option><option value="side">横型</option></select></label></div>
@@ -550,6 +567,7 @@ export default function App() {
             <button className="sound-toggle" aria-pressed={sound} onClick={toggleSound}>駒音 {sound ? 'ON' : 'OFF'}</button>
             <label className="theme-select">配色<select aria-label="配色" value={settings.theme} onChange={event => setSettings(value => ({ ...value, theme: event.target.value as ViewerSettings['theme'] }))}><option value="system">端末設定</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
             <a className="header-source-link" aria-label="Floodgate 公開情報" href="https://wdoor.c.u-tokyo.ac.jp/shogi/" target="_blank" rel="noreferrer">出典</a>
+            {supportUrl && <a className="header-support-menu-link" href={supportUrl} target="_blank" rel="noopener noreferrer">開発を応援</a>}
             <label className="auto-switch"><input type="checkbox" checked={settings.autoSwitchFinished} onChange={event => setSettings(value => ({ ...value, autoSwitchFinished: event.target.checked }))} />終局後に注目局へ切替</label>
           </div>
           {view==='live'&&rankControls}

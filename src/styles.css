@@ -961,7 +961,12 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
 .workspace-analysis-controls .record-analysis-settings { display:flex; gap:5px; margin:0; }
 .workspace-analysis-controls select { width:64px; }
 .workspace-analysis-controls button { min-width:60px; background:var(--accent); color:var(--paper); font-weight:700; }
-.integrated-app .mobile-menu-toggle { display:block; margin-left:auto; min-height:44px; width:44px; padding:0; flex:none; font-size:20px; }
+.integrated-app .header-right-actions { display:flex; align-items:center; gap:6px; margin-left:auto; flex:none; }
+.integrated-app .mobile-menu-toggle { display:block; margin-left:0; min-height:44px; width:44px; padding:0; flex:none; font-size:20px; }
+.support-link { display:inline-flex; align-items:center; gap:5px; min-height:36px; padding:0 11px; border:1px solid color-mix(in srgb,var(--accent),var(--line) 45%); border-radius:999px; background:color-mix(in srgb,var(--accent),transparent 90%); color:var(--accent); font-size:12px; font-weight:700; text-decoration:none; white-space:nowrap; }
+.support-link:hover { background:color-mix(in srgb,var(--accent),transparent 80%); }
+.support-link-mark { font-size:13px; line-height:1; }
+.header-support-menu-link { display:inline-flex; align-items:center; min-height:30px; padding:0 .65rem; border:1px solid color-mix(in srgb,var(--accent),var(--line) 45%); border-radius:9px; color:var(--accent); font-size:.76rem; font-weight:700; text-decoration:none; }
 .integrated-app .header-menu { display:none; position:absolute; z-index:40; top:100%; right:8px; left:auto; width:min(440px,calc(100vw - 16px)); max-height:calc(100dvh - 64px); overflow:auto; padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--paper); box-shadow:var(--shadow); }
 .integrated-app .header-menu.is-open { display:flex; flex-direction:column; gap:10px; }
 .integrated-app .header-menu .board-settings { padding:8px 0; border-block:1px solid var(--line); }
@@ -1066,6 +1071,9 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
  .dawn-logo { width:26px; height:26px; }
  .integrated-app .mobile-navigation { display:flex; width:100%; }
  .integrated-app .mobile-layout { display:block; }
+ .integrated-app .header-right-actions { gap:4px; }
+ .support-link { padding:0 8px; }
+ .support-link-text { display:none; }
  .integrated-app .workspace-toolbar { flex:1; min-width:0; gap:4px; }
  .workspace-toolbar label>span { display:none; }
  .workspace-toolbar>label { flex:1; min-width:44px; max-width:90px; }
