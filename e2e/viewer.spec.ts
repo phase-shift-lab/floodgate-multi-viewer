@@ -36,6 +36,42 @@ test('archive selection, record picking and replay work',async({page})=>{
  await disabledAnalysis(page);await page.goto(base);await page.getByRole('button',{name:'過去対局',exact:true}).click();await expect(page.locator('.archive-search')).toBeVisible();await page.locator('.archive-list button').first().click();const p=page.locator('.unified-panel').first();await p.locator('.move-list button').nth(1).click();await expect(p.locator('.shogi-board')).toHaveAttribute('aria-label','将棋盤 1手目');await tools(p);await p.getByRole('button',{name:'再生',exact:true}).click();await expect(p.locator('.shogi-board')).not.toHaveAttribute('aria-label','将棋盤 1手目');
 });
 
+test('clicked archive move supports keyboard navigation through the record', async ({ page }) => {
+  await disabledAnalysis(page);
+  await page.goto(base);
+  await page.getByRole('button', { name: '過去対局', exact: true }).click();
+  await page.locator('.archive-list button').first().click();
+  const panel = page.locator('.unified-panel').first();
+  const board = panel.locator('.shogi-board');
+  const moves = panel.getByRole('list', { name: '棋譜', exact: true });
+  await moves.getByRole('button', { name: /^1\./ }).click();
+
+  const expectMove = async (ply: number) => {
+    const selected = moves.locator('button[aria-current="step"]');
+    await expect(selected).toHaveText(new RegExp(`^${ply}\\.`));
+    await expect(selected).toBeFocused();
+    await expect(board).toHaveAttribute('aria-label', `将棋盤 ${ply}手目`);
+  };
+
+  await page.keyboard.press('ArrowDown');
+  await expectMove(2);
+  await page.keyboard.press('ArrowDown');
+  await expectMove(3);
+  await page.keyboard.press('ArrowUp');
+  await expectMove(2);
+  await page.keyboard.press('Home');
+  await expectMove(0);
+  await page.keyboard.press('ArrowUp');
+  await expectMove(0);
+  const last = await moves.locator(':scope > li > button:first-child').count() - 1;
+  await page.keyboard.press('End');
+  await expectMove(last);
+  await page.keyboard.press('ArrowDown');
+  await expectMove(last);
+  await page.keyboard.press('ArrowUp');
+  await expectMove(last - 1);
+});
+
 test('archive search conditions persist across reloads on desktop and phone',async({page})=>{
  await disabledAnalysis(page);
  for(const width of [1440,393]) {
