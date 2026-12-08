@@ -1,6 +1,7 @@
 import { parseCandidate, type Candidate, type LocalScore } from '../domain/localEvaluation';
 import type { Side } from '../domain/types';
 import engineChecksums from '../../public/engine/SHA256SUMS.txt?raw';
+import { ENGINE_DIRS, loadEngine, subscribeEngine, type EngineId } from '../data/engineChoice';
 
 export interface AnalysisState { phase: 'loading' | 'queued' | 'running' | 'done' | 'paused' | 'error'; score?: LocalScore; candidates?: Candidate[]; message?: string }
 interface Job { key: string; sfen: string; turn: Side; update: (state: AnalysisState) => void; cancelled?: boolean; score?: LocalScore; candidates: Map<number, Candidate>; milliseconds: number; cacheKey: string }
@@ -22,6 +23,28 @@ export class LocalAnalysis {
   private idleTimer?: ReturnType<typeof setTimeout>;
   private failure?: string;
   private exclusive?: string;
+  private engine: EngineId = loadEngine();
+  private pendingEngine?: EngineId;
+
+  private cacheKeyFor(milliseconds: number, sfen: string): string {
+    return `${engineChecksums}|${this.engine}|pv3|${milliseconds}|${sfen}`;
+  }
+
+  /** Restarts the worker with another evaluation; waiting and running jobs are re-run on it. */
+  switchEngine(engine: EngineId) {
+    if (this.exclusive) { this.pendingEngine = engine; return; }
+    this.pendingEngine = undefined;
+    if (engine === this.engine) return;
+    this.engine = engine;
+    const pending = [...(this.active ? [this.active] : []), ...this.queue].filter((job) => this.jobs.get(job.key) === job);
+    if (this.active) this.active.cancelled = true;
+    this.dispose();
+    this.failure = undefined;
+    for (const job of this.jobs.values()) job.cacheKey = this.cacheKeyFor(job.milliseconds, job.sfen);
+    this.queue = pending;
+    for (const job of pending) job.update({ phase: document.hidden ? 'paused' : 'loading' });
+    this.pump();
+  }
 
   /** A full-record run shares this worker but temporarily holds normal jobs. */
   reserve(key: string): () => void {
@@ -33,10 +56,16 @@ export class LocalAnalysis {
       this.active.update({phase:'queued'});
       this.stopActive();
     }
-    return () => { if (this.exclusive === key) { this.exclusive = undefined; this.pump(); } };
+    return () => {
+      if (this.exclusive !== key) return;
+      this.exclusive = undefined;
+      if (this.pendingEngine) this.switchEngine(this.pendingEngine);
+      this.pump();
+    };
   }
 
   constructor() {
+    subscribeEngine(() => this.switchEngine(loadEngine()));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         if (this.active) {
@@ -56,7 +85,7 @@ export class LocalAnalysis {
   request(key: string, sfen: string, turn: Side, update: Job['update'], options: AnalysisOptions = {}): () => void {
     clearTimeout(this.idleTimer);
     const milliseconds = options.milliseconds ?? 500;
-    const cacheKey = `${engineChecksums}|pv3|${milliseconds}|${sfen}`;
+    const cacheKey = this.cacheKeyFor(milliseconds, sfen);
     const job: Job = { key, sfen, turn, update, candidates: new Map(), milliseconds, cacheKey };
     this.jobs.set(key, job);
     const cached = options.bypassCache ? undefined : this.cache.get(cacheKey);
@@ -107,7 +136,7 @@ export class LocalAnalysis {
         this.pump();
       }
     };
-    this.worker.postMessage({ type: 'init' });
+    this.worker.postMessage({ type: 'init', dir: ENGINE_DIRS[this.engine] });
     this.timer = setTimeout(() => this.fail('解析エンジンの読み込みがタイムアウトしました。'), 30_000);
   }
 

@@ -15,6 +15,7 @@ import { heartbeatStats, loadCatalog, loadDay, recordPageView, STATIC_MODE, type
 import { addRecent, getStatsSessionId, loadArchiveFilters, loadFavorites, loadRankFilter, loadRecent, loadSettings, normalizeRankLimit, readShareState, saveArchiveFilters, saveFavorites, saveRankFilter, saveSettings, type ArchiveFilters } from './data/preferences';
 import { compareGames, DEFAULT_RANK_LIMIT, hasRankData, MAX_RANK_LIMIT, rankPredicate, replaceFinishedSlots, selectFeaturedGames, type RankFilter, type RankScope } from './domain/selection';
 import { BOARD_COUNTS, type BoardCount, type GameSummary, type Move, type ParsedGame, type ViewerSettings } from './domain/types';
+import { ENGINE_IDS, ENGINE_LABELS, saveEngine, useEngine, type EngineId } from './data/engineChoice';
 
 interface Slot { id: string; pinned: boolean; instance:number }
 let slotInstance=0;
@@ -72,6 +73,7 @@ export default function App() {
     };
   });
   const [menuOpen, setMenuOpen] = useState(false);
+  const engine = useEngine();
   const activePanel=useRef(0);
   const [selectedPanel,setSelectedPanel]=useState(()=>Math.max(0,analysisRecovery?.slots.findIndex(slot=>hasRecordRecovery('watch:'+slot.summary.id))??0));
   const [workspaceLayout,setWorkspaceLayout]=useState(loadWorkspaceLayout);
@@ -566,6 +568,7 @@ export default function App() {
           <div className="header-actions">
             <button className="sound-toggle" aria-pressed={sound} onClick={toggleSound}>駒音 {sound ? 'ON' : 'OFF'}</button>
             <label className="theme-select">配色<select aria-label="配色" value={settings.theme} onChange={event => setSettings(value => ({ ...value, theme: event.target.value as ViewerSettings['theme'] }))}><option value="system">端末設定</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
+            <label className="engine-select">解析エンジン<select aria-label="解析エンジン" value={engine} onChange={event => saveEngine(event.target.value as EngineId)}>{ENGINE_IDS.map(id => <option key={id} value={id}>{ENGINE_LABELS[id]}{id === 'mini' ? '（高精度・読込約2倍）' : '（軽量）'}</option>)}</select></label>
             <a className="header-source-link" aria-label="Floodgate 公開情報" href="https://wdoor.c.u-tokyo.ac.jp/shogi/" target="_blank" rel="noreferrer">出典</a>
             {supportUrl && <a className="header-support-menu-link" href={supportUrl} target="_blank" rel="noopener noreferrer">開発を応援</a>}
             <label className="auto-switch"><input type="checkbox" checked={settings.autoSwitchFinished} onChange={event => setSettings(value => ({ ...value, autoSwitchFinished: event.target.checked }))} />終局後に注目局へ切替</label>

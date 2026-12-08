@@ -19,10 +19,12 @@ import { LocalEvaluation } from './LocalEvaluation';
 import { ShogiBoard } from './ShogiBoard';
 import type { BoardPlayers } from './PlayerLabel';
 import { PromotionChoice } from './PromotionChoice';
+import { ENGINE_LABELS, useEngine } from '../data/engineChoice';
 
 export interface ReturnToSource { ply?: number; game?: ParsedGame }
 interface Props { session: StudySession; onChange: (s: StudySession) => void; onReturn: (target?: ReturnToSource) => Promise<void>; sound: boolean; onSound: () => void; players?: BoardPlayers; settingsRequest?: number }
 export function StudyView({ session, onChange, onReturn, sound, onSound, players, settingsRequest }: Props) {
+  const engineLabel = ENGINE_LABELS[useEngine()];
   const workspace=useWorkspace();
   const latestSession=useRef(session);
   useLayoutEffect(()=>{latestSession.current=session;},[session]);
@@ -125,7 +127,7 @@ export function StudyView({ session, onChange, onReturn, sound, onSound, players
   const requestSettings=useEffectEvent(() => openDetails('settings'));
   const lastSettingsRequest=useRef(settingsRequest);
   useEffect(() => { if (settingsRequest && settingsRequest !== lastSettingsRequest.current) requestSettings(); lastSettingsRequest.current=settingsRequest; },[settingsRequest]);
-  const settings = <div className="board-settings"><strong>つようら王11micro · 先手基準</strong><label>解析時間<select aria-label="解析時間" value={session.seconds} onChange={event => { setRequestId(0); commit({...session,seconds:Number(event.target.value) as StudySeconds,stopped:false}); }}>{STUDY_TIMES.map(value => <option key={value} value={value}>{value}秒</option>)}</select></label><button aria-pressed={session.enabled} onClick={() => { if (!session.enabled) { retryAnalysisPreparation(); localAnalysis.retry(); } commit({...session,enabled:!session.enabled,stopped:false}); }}>解析 {session.enabled ? 'ON' : 'OFF'}</button><button disabled={Boolean(terminal) || leaving} onClick={retry}>再解析</button><button disabled={session.stopped || leaving} onClick={() => commit({...session,stopped:true})}>停止</button>{!workspace&&<button aria-pressed={sound} onClick={onSound}>駒音 {sound ? 'ON' : 'OFF'}</button>}<button disabled={Boolean(promotion) || leaving} onClick={() => { if (confirm('検討の変化をすべて消去して起点に戻りますか？')) { if (commit({...session,current:'root',nodes:{root:{...session.nodes.root,children:[],preferred:undefined}},stopped:false})) { cancelSelection(); setRequestId(0); } } }}>変化を全消去</button><p>同一局面4回で停止。公式の勝敗裁定は行いません。10秒解析はCPU・電池を多く使います。</p></div>;
+  const settings = <div className="board-settings"><strong>{engineLabel} · 先手基準</strong><label>解析時間<select aria-label="解析時間" value={session.seconds} onChange={event => { setRequestId(0); commit({...session,seconds:Number(event.target.value) as StudySeconds,stopped:false}); }}>{STUDY_TIMES.map(value => <option key={value} value={value}>{value}秒</option>)}</select></label><button aria-pressed={session.enabled} onClick={() => { if (!session.enabled) { retryAnalysisPreparation(); localAnalysis.retry(); } commit({...session,enabled:!session.enabled,stopped:false}); }}>解析 {session.enabled ? 'ON' : 'OFF'}</button><button disabled={Boolean(terminal) || leaving} onClick={retry}>再解析</button><button disabled={session.stopped || leaving} onClick={() => commit({...session,stopped:true})}>停止</button>{!workspace&&<button aria-pressed={sound} onClick={onSound}>駒音 {sound ? 'ON' : 'OFF'}</button>}<button disabled={Boolean(promotion) || leaving} onClick={() => { if (confirm('検討の変化をすべて消去して起点に戻りますか？')) { if (commit({...session,current:'root',nodes:{root:{...session.nodes.root,children:[],preferred:undefined}},stopped:false})) { cancelSelection(); setRequestId(0); } } }}>変化を全消去</button><p>同一局面4回で停止。公式の勝敗裁定は行いません。10秒解析はCPU・電池を多く使います。</p></div>;
   const newCount = Math.max(0,sourceGame.moveList.length-baselineGame.moveList.length);
   const pickBranch = (id: string) => { if (commit(navigateStudy(session,id))) { cancelSelection(); setRequestId(0); setRecordTab('branches'); setDialogOpen(false); } };
   const moveExtras=(ply:number)=>{

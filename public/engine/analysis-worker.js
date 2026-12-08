@@ -2,9 +2,13 @@ let engine;
 self.addEventListener('message', async ({ data }) => {
   try {
     if (data.type === 'init') {
-      const base = new URL('./', self.location.href).href;
-      const buffers = await Promise.all(['yaneuraou.wasm', 'nn.bin', 'progress.bin'].map(async (file) => {
-        const response = await fetch(base + file);
+      const shared = new URL('./', self.location.href).href;
+      // Only fixed engine directories are accepted; progress.bin is shared by every engine.
+      const dir = data.dir === 'mini/' ? 'mini/' : '';
+      const base = shared + dir;
+      const buffers = await Promise.all([base + 'yaneuraou.wasm', base + 'nn.bin', shared + 'progress.bin'].map(async (url) => {
+        const file = url.slice(shared.length);
+        const response = await fetch(url);
         if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
         return new Uint8Array(await response.arrayBuffer());
       }));

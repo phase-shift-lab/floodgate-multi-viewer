@@ -7,7 +7,8 @@ class WorkerStub {
   onerror?: () => void;
   terminated = false;
   constructor() { WorkerStub.instances.push(this); }
-  postMessage(data: { command?: string }) { if (data.command) this.commands.push(data.command); }
+  inits: unknown[] = [];
+  postMessage(data: { type?: string; command?: string }) { if (data.command) this.commands.push(data.command); if (data.type === 'init') this.inits.push(data); }
   terminate() { this.terminated = true; }
   emit(data: unknown) { this.onmessage?.({ data }); }
 }
@@ -155,5 +156,31 @@ describe('shared local analysis scheduling', () => {
     service.stopAll(); vi.advanceTimersByTime(2000); expect(w.terminated).toBe(true);
     const cancel=service.request('b','other','+',update); await Promise.resolve(); expect(WorkerStub.instances).toHaveLength(1); cancel();
     service.retry(); const c=service.request('c','other','+',update); await Promise.resolve(); expect(WorkerStub.instances).toHaveLength(2); c(); vi.advanceTimersByTime(500);
+  });
+
+  it('restarts on the chosen engine and re-runs the pending search, deferring during a full-record run', async () => {
+    const { saveEngine } = await import('../data/engineChoice');
+    saveEngine('micro');
+    const service = new LocalAnalysis(), update = vi.fn<(state: AnalysisState) => void>();
+    const cancel = service.request('a', 'position-a', '+', update);
+    await Promise.resolve();
+    const first = WorkerStub.instances[0];
+    expect(first.inits).toEqual([{ type: 'init', dir: '' }]);
+    first.emit({ type: 'ready' });
+    saveEngine('mini');
+    expect(first.terminated).toBe(true);
+    const second = WorkerStub.instances[1];
+    expect(second.inits).toEqual([{ type: 'init', dir: 'mini/' }]);
+    expect(update).toHaveBeenLastCalledWith({ phase: 'loading' });
+    second.emit({ type: 'ready' });
+    expect(second.commands).toContain('position sfen position-a');
+    second.emit({ type: 'line', line: 'bestmove 7g7f' });
+    const release = service.reserve('record');
+    saveEngine('micro');
+    expect(second.terminated).toBe(false);
+    release();
+    expect(second.terminated).toBe(true);
+    cancel(); vi.advanceTimersByTime(500);
+    saveEngine('micro');
   });
 });

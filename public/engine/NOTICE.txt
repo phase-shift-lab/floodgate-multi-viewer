@@ -20,5 +20,14 @@ Threads is fixed by the build; avoid redundantly resizing it on browser startup.
 The engine runs behind a message boundary in a dedicated Web Worker.
 Evaluation and engine licenses are distinct from the viewer's MIT license.
 
+Optional engine: つようら王11mini (selectable in the header settings; files in mini/)
+Evaluation parameters: mini/nn.bin, and the shared progress.bin (byte-identical to micro's)
+Author: やねうら王プロジェクト
+License: MIT, explicitly granted by the author (same announcement and LICENSE-MIT-EVAL.txt as micro).
+The parameters are redistributed without modification.
+Architecture: SFNN_ka2_4096_8_64_progress8; FV_SCALE=24
+Engine: mini/yaneuraou.js, mini/yaneuraou.wasm (GNU GPL v3.0). Built from the same source.zip
+with YANEURAOU_EDITION=YANEURAOU_ENGINE_SFNN_ka2_4096_8_64_progress8; see mini/BUILD.md.
+
 All analysis runs on the viewer's device. No analysis positions or results are uploaded.
 Asset SHA-256 hashes: SHA256SUMS.txt (same directory).

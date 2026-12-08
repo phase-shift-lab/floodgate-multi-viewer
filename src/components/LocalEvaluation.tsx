@@ -7,10 +7,12 @@ import { localAnalysis, type AnalysisState, type AnalysisOptions } from '../engi
 import { validatedPv } from '../domain/studyRules';
 import { useWorkspace } from './WorkspaceContext';
 import { DetailPanel } from './DetailPanel';
+import { ENGINE_LABELS, useEngine } from '../data/engineChoice';
 
 interface Props { board: BoardState; position: string; enabled: boolean; onEnabledChange: (enabled: boolean) => void; onPrepare: (signal?: AbortSignal) => Promise<boolean>; study?: boolean; milliseconds?: AnalysisOptions['milliseconds']; requestId?: number; stopped?: boolean; suspended?: boolean; detailsTarget?: HTMLElement | null; onDetails?: () => void }
 
 export function LocalEvaluation({ board, position, enabled, onEnabledChange, onPrepare, study = false, milliseconds = 500, requestId = 0, stopped = false, suspended = false, detailsTarget, onDetails }: Props) {
+  const engineLabel = ENGINE_LABELS[useEngine()];
   const workspace=useWorkspace();
   const key = useId();
   const [result, setResult] = useState<{ position: string; state: AnalysisState }>();
@@ -59,7 +61,7 @@ export function LocalEvaluation({ board, position, enabled, onEnabledChange, onP
   const first = candidates.find((candidate) => candidate.rank === 1)?.labels[0];
   const leader = !score ? '形勢' : score.kind === 'mate' ? '詰み' : Math.abs(score.value) < 100 ? '互角' : score.value > 0 ? '先手リード' : '後手リード';
   const analysisDetails = <details className="analysis-lines" open={Boolean(detailsTarget) || (study && !matchMedia('(max-width:767px)').matches) || undefined}><summary>候補手・読み筋</summary><div className="analysis-popover">
-        <div className="analysis-title"><strong>AIの読み筋</strong><span>つようら王11micro · 先手基準</span></div>
+        <div className="analysis-title"><strong>AIの読み筋</strong><span>{engineLabel} · 先手基準</span></div>
         {candidates.some((candidate) => candidate.labels.length) ? <ol>{candidates.filter((candidate) => candidate.labels.length).map((candidate) => <li key={candidate.rank}><div><b>第{candidate.rank}候補</b><strong>{scoreLabel(candidate.score)}</strong><small>深さ{candidate.score.depth}</small></div><p>{candidate.labels.join(' → ')}</p></li>)}</ol> : <p>読み筋はまだ取得できていません。</p>}
         {candidates.some((candidate) => candidate.truncated) && <p>読み筋の一部を表示できません。</p>}
         {(error || state?.message) && <p role="alert">{error || state?.message}</p>}
@@ -74,7 +76,7 @@ export function LocalEvaluation({ board, position, enabled, onEnabledChange, onP
         {(error||state?.message)&&<p role="alert">{error||state?.message}</p>}
         <button disabled={removing} aria-pressed={enabled} onClick={toggle}>端末で解析 {enabled?'ON':'OFF'}</button><a href={`${import.meta.env.BASE_URL}engine/NOTICE.txt`} target="_blank" rel="noreferrer">ライセンス</a>
         {!study&&hasAnalysisSetup()&&<button disabled={removing} onClick={()=>{setRemoving(true);onEnabledChange(false);void removeAnalysisSetup().catch(error=>{setError(String(error));setRemoving(false);});}}>解析用設定を解除して再読み込み</button>}
-        <p>つようら王11micro · ゲージは勝率ではありません。端末のCPU・電池を使用します。</p>
+        <p>{engineLabel} · ゲージは勝率ではありません。端末のCPU・電池を使用します。</p>
 
       </div>;
     return <section className={`local-evaluation integrated-evaluation ${!enabled?'is-off':''}`} aria-label="AI局面解説" style={{'--black-share':`${advantageScale(score)}%`} as CSSProperties}>

@@ -12,8 +12,10 @@ import { MoveList } from './MoveList';
 import { RecordExport } from './RecordExport';
 import { createPortal } from 'react-dom';
 import { useWorkspace } from './WorkspaceContext';
+import { ENGINE_LABELS, useEngine } from '../data/engineChoice';
 
 export function RecordAnalysisPanel({game,owner,active,onPrepare,ply=0,onPick,isVariation=false,recordSelector,recordFooter,headerTarget,embedded=false,onBusyChange,moveExtras,onShare}:{game:ParsedGame;owner:string;active:boolean;onPrepare?:(signal?:AbortSignal)=>Promise<boolean>;ply?:number;onPick?:(ply:number,game:ParsedGame)=>void;isVariation?:boolean;recordSelector?:ReactNode;recordFooter?:ReactNode;headerTarget?:HTMLDivElement|null;embedded?:boolean;onBusyChange?:(busy:boolean)=>void;moveExtras?:(ply:number)=>ReactNode;onShare?:()=>Promise<string>}) {
+  const engineLabel = ENGINE_LABELS[useEngine()];
   const workspace=useWorkspace();
   const foreground=!embedded||Boolean(workspace?.selected);
   const [controller]=useState(()=>new RecordAnalysis());
@@ -111,7 +113,7 @@ export function RecordAnalysisPanel({game,owner,active,onPrepare,ply=0,onPick,is
         </svg>}
         </>}
         <MoveList game={snapshot} ply={selected} active={active} onPick={pick} scores={state.game?state.results.map(result=>result.score):undefined}/>
-        <details className="record-analysis-note"><summary>解析の詳細</summary>つようら王11micro · 先手基準。1局面ずつ端末で解析します。探索時間の目安は残り約{remaining}分＋準備時間です。CPU・電池を使用します。閉じると停止し、結果はこのタブ内だけに保持します。再読み込みで結果は消えます。{state.game&&<button disabled={busy||!onPrepare} onClick={()=>void start(false,undefined)}>最初から解析</button>}</details>
+        <details className="record-analysis-note"><summary>解析の詳細</summary>{engineLabel} · 先手基準。1局面ずつ端末で解析します。探索時間の目安は残り約{remaining}分＋準備時間です。CPU・電池を使用します。閉じると停止し、結果はこのタブ内だけに保持します。再読み込みで結果は消えます。{state.game&&<button disabled={busy||!onPrepare} onClick={()=>void start(false,undefined)}>最初から解析</button>}</details>
         {recordFooter}
       </div>
     </div>
