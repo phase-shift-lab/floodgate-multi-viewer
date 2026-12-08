@@ -37,3 +37,21 @@ test('switching the engine from the settings menu restarts analysis on micro', a
   await expect(panel.locator('.evaluation-number')).not.toHaveText('—');
   expect(await page.evaluate(() => localStorage.getItem('fgmv:engine:v1'))).toBe('micro');
 });
+
+test('settings menu closes by outside click, the close button and Escape', async ({ page }) => {
+  await page.goto(base);
+  const toggle = page.getByRole('button', { name: '表示と設定' });
+  const menu = page.locator('#header-menu');
+  await toggle.click();
+  await expect(menu).toHaveClass(/is-open/);
+  await menu.getByLabel('解析エンジン').click();
+  await expect(menu).toHaveClass(/is-open/);
+  await page.locator('main').click({ position: { x: 5, y: 5 }, force: true });
+  await expect(menu).not.toHaveClass(/is-open/);
+  await toggle.click();
+  await menu.getByRole('button', { name: '✕ 閉じる' }).click();
+  await expect(menu).not.toHaveClass(/is-open/);
+  await toggle.click();
+  await page.keyboard.press('Escape');
+  await expect(menu).not.toHaveClass(/is-open/);
+});

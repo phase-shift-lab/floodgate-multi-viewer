@@ -1150,3 +1150,5 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
  .integrated-app .boards .integrated-panel .integrated-controls { height:45px; min-height:45px; }
 }
 .integrated-app .boards.count-4 .connection-time { display:none; }
+.header-menu-close { display:none; align-self:flex-end; min-height:30px; padding:0 .75rem; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; font-size:.8rem; cursor:pointer; }
+.header-menu.is-open .header-menu-close { display:inline-flex; align-items:center; }

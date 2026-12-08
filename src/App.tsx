@@ -74,6 +74,16 @@ export default function App() {
   });
   const [menuOpen, setMenuOpen] = useState(false);
   const engine = useEngine();
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest('#header-menu, .mobile-menu-toggle')) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [menuOpen]);
   const activePanel=useRef(0);
   const [selectedPanel,setSelectedPanel]=useState(()=>Math.max(0,analysisRecovery?.slots.findIndex(slot=>hasRecordRecovery('watch:'+slot.summary.id))??0));
   const [workspaceLayout,setWorkspaceLayout]=useState(loadWorkspaceLayout);
@@ -562,6 +572,7 @@ export default function App() {
           <button className="mobile-menu-toggle" aria-label="表示と設定" aria-expanded={menuOpen} aria-controls="header-menu" onClick={() => setMenuOpen(open => !open)}>⚙</button>
         </div>
         <div id="header-menu" className={`header-menu${menuOpen ? ' is-open' : ''}`}>
+          <button type="button" className="header-menu-close" onClick={() => { setMenuOpen(false); document.querySelector<HTMLButtonElement>('.mobile-menu-toggle')?.focus({ preventScroll: true }); }}>✕ 閉じる</button>
           <nav className="mobile-navigation" aria-label="画面切替"><button disabled={studying || validating} className={view === 'live' ? 'active' : ''} onClick={() => changeView('live')}>ライブ</button><button disabled={studying || validating} className={view === 'archive' ? 'active' : ''} onClick={() => changeView('archive')}>過去対局</button></nav>
           <div className="mobile-layout"><label><span>配置</span><select aria-label="スマホの配置" value={workspaceLayout} onChange={e=>{const layout=e.target.value as WorkspaceLayout;setWorkspaceLayout(layout);try{localStorage.setItem('fgmv:layout:v1',layout);}catch{/* Optional preference. */}}}><option value="auto">自動</option><option value="stack">縦型</option><option value="side">横型</option></select></label></div>
           <div className="app-board-settings" ref={setSettingsTarget}/>
