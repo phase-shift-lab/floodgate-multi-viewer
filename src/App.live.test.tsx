@@ -334,22 +334,24 @@ it('共有URLの過去対局やピン留め・単局拡大状態からタイト�
   expect(window.location.search).not.toContain('game=');
 });
 
-it('VITE_SUPPORT_URL設定時のみヘッダ右上に開発を応援リンクを表示し、不正スキームは除外する',async()=>{
+it('VITE_SUPPORT_URL設定時のみ設定メニュー内に応援カードと開発を応援リンクを表示し、不正スキームは除外する',async()=>{
   vi.mocked(loadCatalog).mockResolvedValue({games:[fixtureSummaries[0]],fixture:false,stale:false,fetchedAt:new Date()});
   vi.mocked(loadGame).mockImplementation(async summary=>({game:{...fixtureGames[0],...summary},fixture:false,stale:false,fetchedAt:new Date()}));
 
   vi.stubEnv('VITE_SUPPORT_URL','javascript:alert(1)');
   const first=await act(async()=>render(<App/>));
   expect(screen.queryByRole('link',{name:/開発を応援/})).toBeNull();
+  expect(screen.queryByText('応援よろしく！')).toBeNull();
   first.unmount();
 
   vi.stubEnv('VITE_SUPPORT_URL','https://buy.stripe.com/test_support');
-  await act(async()=>{render(<App/>);});
+  const second=await act(async()=>render(<App/>));
   const links=screen.getAllByRole('link',{name:/開発を応援/});
-  expect(links).toHaveLength(2);
-  for(const link of links){
-    expect(link).toHaveAttribute('href','https://buy.stripe.com/test_support');
-    expect(link).toHaveAttribute('target','_blank');
-    expect(link).toHaveAttribute('rel','noopener noreferrer');
-  }
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveAttribute('href','https://buy.stripe.com/test_support');
+  expect(links[0]).toHaveAttribute('target','_blank');
+  expect(links[0]).toHaveAttribute('rel','noopener noreferrer');
+  expect(screen.getByText('応援よろしく！')).toBeInTheDocument();
+  const mascot=second.container.querySelector('.header-support-mascot');
+  expect(mascot).toHaveAttribute('src',expect.stringContaining('support-mascot.webp'));
 });

@@ -568,7 +568,6 @@ export default function App() {
           <div className="workspace-analysis-controls" ref={setRecordControlsTarget}/>
         </div>}
         <div className="header-right-actions">
-          {supportUrl && <a className="support-link" href={supportUrl} target="_blank" rel="noopener noreferrer" title="開発を応援する" aria-label="開発を応援（外部サイト）"><span className="support-link-mark" aria-hidden="true">♥</span><span className="support-link-text">開発を応援</span></a>}
           <button className="mobile-menu-toggle" aria-label="表示と設定" aria-expanded={menuOpen} aria-controls="header-menu" onClick={() => setMenuOpen(open => !open)}>⚙</button>
         </div>
         <div id="header-menu" className={`header-menu${menuOpen ? ' is-open' : ''}`}>
@@ -581,10 +580,14 @@ export default function App() {
             <label className="theme-select">配色<select aria-label="配色" value={settings.theme} onChange={event => setSettings(value => ({ ...value, theme: event.target.value as ViewerSettings['theme'] }))}><option value="system">端末設定</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
             <label className="engine-select">解析エンジン<select aria-label="解析エンジン" value={engine} onChange={event => saveEngine(event.target.value as EngineId)}>{ENGINE_IDS.map(id => <option key={id} value={id}>{ENGINE_LABELS[id]}{id === 'mini' ? '（高精度・読込約2倍）' : '（軽量）'}</option>)}</select></label>
             <a className="header-source-link" aria-label="Floodgate 公開情報" href="https://wdoor.c.u-tokyo.ac.jp/shogi/" target="_blank" rel="noreferrer">出典</a>
-            {supportUrl && <a className="header-support-menu-link" href={supportUrl} target="_blank" rel="noopener noreferrer">開発を応援</a>}
             <label className="auto-switch"><input type="checkbox" checked={settings.autoSwitchFinished} onChange={event => setSettings(value => ({ ...value, autoSwitchFinished: event.target.checked }))} />終局後に注目局へ切替</label>
           </div>
           {view==='live'&&rankControls}
+          {supportUrl && <div className="header-support-card">
+            <img className="header-support-mascot" src={`${import.meta.env.BASE_URL}support-mascot.webp`} alt="" width={72} height={72} loading="lazy" decoding="async" />
+            <p className="header-support-message">応援よろしく！</p>
+            <a className="header-support-menu-link" href={supportUrl} target="_blank" rel="noopener noreferrer"><span className="support-link-mark" aria-hidden="true">♥</span>開発を応援</a>
+          </div>}
           <div className="header-summary legend" aria-label="観戦情報"><strong><i className="live-dot" />注目対局</strong><span>{statsLabel}</span><span>お気に入り {favorites.length}</span><span>最近見た {recent.length}</span></div>
         </div>
       </header>
