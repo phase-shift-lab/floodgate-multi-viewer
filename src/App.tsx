@@ -572,6 +572,11 @@ export default function App() {
         </div>
         <div id="header-menu" className={`header-menu${menuOpen ? ' is-open' : ''}`}>
           <button type="button" className="header-menu-close" onClick={() => { setMenuOpen(false); document.querySelector<HTMLButtonElement>('.mobile-menu-toggle')?.focus({ preventScroll: true }); }}>✕ 閉じる</button>
+          {supportUrl && <div className="header-support-card">
+            <img className="header-support-mascot" src={`${import.meta.env.BASE_URL}support-mascot.webp`} alt="" width={72} height={72} loading="lazy" decoding="async" />
+            <p className="header-support-message">応援よろしく！</p>
+            <a className="header-support-menu-link" href={supportUrl} target="_blank" rel="noopener noreferrer"><span className="support-link-mark" aria-hidden="true">♥</span>開発を応援</a>
+          </div>}
           <nav className="mobile-navigation" aria-label="画面切替"><button disabled={studying || validating} className={view === 'live' ? 'active' : ''} onClick={() => changeView('live')}>ライブ</button><button disabled={studying || validating} className={view === 'archive' ? 'active' : ''} onClick={() => changeView('archive')}>過去対局</button></nav>
           <div className="mobile-layout"><label><span>配置</span><select aria-label="スマホの配置" value={workspaceLayout} onChange={e=>{const layout=e.target.value as WorkspaceLayout;setWorkspaceLayout(layout);try{localStorage.setItem('fgmv:layout:v1',layout);}catch{/* Optional preference. */}}}><option value="auto">自動</option><option value="stack">縦型</option><option value="side">横型</option></select></label></div>
           <div className="app-board-settings" ref={setSettingsTarget}/>
@@ -583,11 +588,6 @@ export default function App() {
             <label className="auto-switch"><input type="checkbox" checked={settings.autoSwitchFinished} onChange={event => setSettings(value => ({ ...value, autoSwitchFinished: event.target.checked }))} />終局後に注目局へ切替</label>
           </div>
           {view==='live'&&rankControls}
-          {supportUrl && <div className="header-support-card">
-            <img className="header-support-mascot" src={`${import.meta.env.BASE_URL}support-mascot.webp`} alt="" width={72} height={72} loading="lazy" decoding="async" />
-            <p className="header-support-message">応援よろしく！</p>
-            <a className="header-support-menu-link" href={supportUrl} target="_blank" rel="noopener noreferrer"><span className="support-link-mark" aria-hidden="true">♥</span>開発を応援</a>
-          </div>}
           <div className="header-summary legend" aria-label="観戦情報"><strong><i className="live-dot" />注目対局</strong><span>{statsLabel}</span><span>お気に入り {favorites.length}</span><span>最近見た {recent.length}</span></div>
         </div>
       </header>
