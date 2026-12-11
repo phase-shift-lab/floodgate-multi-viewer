@@ -240,6 +240,9 @@ export default function App() {
     if(sharedResolution.current==='error'){sharedResolution.current='ready';setShareError('');setStatus('ready');}
     if(games.some(game=>game.id===id&&!game.live))manuallySelectedPastGames.current.add(id);
   };
+  // The archive list scrolls the page; the live view is a fixed 100dvh shell,
+  // so a leftover scroll offset would push its header off-screen.
+  useEffect(() => { if (view !== 'archive') window.scrollTo(0, 0); }, [view]);
   const openArchivedGame = (id:string) => {
     protectSelectedPastGame(id);
     setSlots(current=>[createSlot(id),...current.slice(1)]);
