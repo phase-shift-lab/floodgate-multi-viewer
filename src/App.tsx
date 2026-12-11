@@ -577,7 +577,6 @@ export default function App() {
             <p className="header-support-message">応援よろしく！</p>
             <a className="header-support-menu-link" href={supportUrl} target="_blank" rel="noopener noreferrer"><span className="support-link-mark" aria-hidden="true">♥</span>開発を応援</a>
           </div>}
-          <nav className="mobile-navigation" aria-label="画面切替"><button disabled={studying || validating} className={view === 'live' ? 'active' : ''} onClick={() => changeView('live')}>ライブ</button><button disabled={studying || validating} className={view === 'archive' ? 'active' : ''} onClick={() => changeView('archive')}>過去対局</button></nav>
           <div className="mobile-layout"><label><span>配置</span><select aria-label="スマホの配置" value={workspaceLayout} onChange={e=>{const layout=e.target.value as WorkspaceLayout;setWorkspaceLayout(layout);try{localStorage.setItem('fgmv:layout:v1',layout);}catch{/* Optional preference. */}}}><option value="auto">自動</option><option value="stack">縦型</option><option value="side">横型</option></select></label></div>
           <div className="app-board-settings" ref={setSettingsTarget}/>
           <div className="header-actions">

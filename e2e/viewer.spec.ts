@@ -27,7 +27,60 @@ test('PC one two four boards stay square and controls align with the board',asyn
  await disabledAnalysis(page);await page.goto(base);for(const w of [1440,1920]){await page.setViewportSize({width:w,height:1080});for(const n of [1,2,3,4] as const){await count(page,n);await settleBoard(page.locator('.unified-panel').first());const g=await page.locator('.unified-panel').evaluateAll(els=>els.map(el=>{const b=el.querySelector('.shogi-board')!.getBoundingClientRect(),c=el.querySelector('.board-controls')!.getBoundingClientRect();return{square:Math.abs(b.width-b.height),left:Math.abs(b.left-c.left),right:Math.abs(b.right-c.right)};}));for(const a of g){expect(a.square).toBeLessThanOrEqual(1);expect(a.left).toBeLessThanOrEqual(1);expect(a.right).toBeLessThanOrEqual(1);}expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}}
 });
 test('phone defaults to one and board hands controls and record fit short and tall screens',async({page})=>{
- await disabledAnalysis(page);for(const v of [{width:320,height:568},{width:393,height:852},{width:430,height:740}]){await page.setViewportSize(v);await page.goto(base);await expect(page.locator('.unified-panel')).toHaveCount(1);await settleBoard(page.locator('.unified-panel'));const g=await page.locator('.unified-panel').evaluate(el=>({h:innerHeight,scroll:document.documentElement.scrollHeight,w:document.documentElement.scrollWidth,viewport:innerWidth,parts:[...el.querySelectorAll('.shogi-board,.hand,.board-player,.board-controls,.workspace-record')].map(e=>e.getBoundingClientRect().toJSON())}));expect(g.w).toBeLessThanOrEqual(g.viewport);expect(g.scroll).toBeLessThanOrEqual(g.h+1);for(const r of g.parts){expect(r.top).toBeGreaterThanOrEqual(0);expect(r.bottom).toBeLessThanOrEqual(g.h+1);}}
+  await disabledAnalysis(page);
+  const header = page.locator('.site-header');
+  const panel = page.locator('.unified-panel');
+  const board = panel.locator('.shogi-board');
+  const record = panel.locator('.workspace-record');
+  const live = header.getByRole('button', { name: 'ライブ', exact: true });
+  const archive = header.getByRole('button', { name: '過去対局', exact: true });
+  const layout = header.getByLabel('スマホの配置');
+  const menu = header.getByRole('button', { name: '表示と設定' });
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 852 }, { width: 430, height: 740 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto(base);
+    await expect(panel).toHaveCount(1);
+    await settleBoard(panel);
+    await expect(live).toBeVisible();
+    await expect(archive).toBeVisible();
+    expect((await archive.boundingBox())!.x + (await archive.boundingBox())!.width).toBeLessThanOrEqual(viewport.width);
+    expect((await record.boundingBox())!.x).toBeGreaterThan((await board.boundingBox())!.x + (await board.boundingBox())!.width);
+
+    const geometry = await panel.evaluate(el => ({
+      scrollHeight: document.documentElement.scrollHeight,
+      scrollWidth: document.documentElement.scrollWidth,
+      parts: [...el.querySelectorAll('.shogi-board,.hand,.board-player,.board-controls,.workspace-record')]
+        .map(part => part.getBoundingClientRect().toJSON()),
+    }));
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(viewport.width);
+    expect(geometry.scrollHeight).toBeLessThanOrEqual(viewport.height + 1);
+    for (const part of geometry.parts) {
+      expect(part.top).toBeGreaterThanOrEqual(0);
+      expect(part.bottom).toBeLessThanOrEqual(viewport.height + 1);
+    }
+  }
+
+  await page.setViewportSize({ width: 390, height: 852 });
+  await archive.click();
+  await expect(page.locator('.archive-search')).toBeVisible();
+  await page.locator('.archive-list button').first().click();
+  await record.getByRole('button', { name: /^1\./ }).click();
+  await expect(board).toHaveAttribute('aria-label', '将棋盤 1手目');
+  await live.click();
+  await expect(page.locator('.archive-search')).toHaveCount(0);
+
+  await menu.click();
+  await layout.selectOption('stack');
+  await menu.click();
+  await settleBoard(panel);
+  expect((await record.boundingBox())!.y).toBeGreaterThan((await board.boundingBox())!.y + (await board.boundingBox())!.height);
+
+  await menu.click();
+  await layout.selectOption('side');
+  await menu.click();
+  await settleBoard(panel);
+  expect((await record.boundingBox())!.x).toBeGreaterThan((await board.boundingBox())!.x + (await board.boundingBox())!.width);
 });
 test('menu retains pin flip replay share favorite expand and settings',async({page})=>{
  await disabledAnalysis(page);await page.goto(base);const p=page.locator('.unified-panel').first();await tools(p);await p.getByRole('button',{name:'ピン留め',exact:true}).click();await tools(p);await expect(p.getByRole('button',{name:'ピン解除'})).toHaveAttribute('aria-pressed','true');await p.locator('.integrated-controls').getByRole('button',{name:'盤面を反転',exact:true}).click();await expect(p.locator('.file-labels')).toHaveText('123456789');await p.locator('.star').first().click();await expect(p.locator('.star').first()).toHaveText('★');await tools(p);await p.getByRole('button',{name:'単局拡大'}).click();await expect(page.locator('.unified-panel')).toHaveCount(1);await tools(page.locator('.unified-panel'));await page.getByRole('button',{name:'一覧へ戻る'}).click();await expect(page.locator('.unified-panel')).toHaveCount(3);await settings(p);await expect(page.locator('#header-menu').getByLabel('任意再生速度（秒）')).toBeVisible();
