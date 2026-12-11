@@ -26,6 +26,8 @@ export function useBoardFit() {
       };
       const schedule=()=>{cancelAnimationFrame(pending);pending=requestAnimationFrame(fitIntegrated);};
       const observer=new ResizeObserver(schedule);observer.observe(root);const board=root.querySelector('.workspace-board');if(board)observer.observe(board);
+      const chartSlot = root.querySelector('.board-chart-slot');
+      if (chartSlot) observer.observe(chartSlot);
       window.addEventListener('resize',schedule);fitNow.current=fitIntegrated;schedule();
       return()=>{fitNow.current=undefined;observer.disconnect();cancelAnimationFrame(pending);window.removeEventListener('resize',schedule);};
     }

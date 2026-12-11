@@ -1,7 +1,7 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { boardAt, formatMoveInGame } from '../domain/csa';
 import { scoreLabel } from '../domain/localEvaluation';
-import { validatedPv } from '../domain/studyRules';
+import { positionKey, validatedPv } from '../domain/studyRules';
 import type { ParsedGame } from '../domain/types';
 import { RecordAnalysis, RECORD_TIMES, type RecordSeconds } from '../engine/recordAnalysis';
 import { clearRecordRecovery, peekRecordRecovery, saveRecordRecovery, takeRecordRecovery } from '../engine/recordRecovery';
@@ -11,12 +11,13 @@ import { ShogiBoard } from './ShogiBoard';
 import { MoveList } from './MoveList';
 import { RecordExport } from './RecordExport';
 import { createPortal } from 'react-dom';
-import { useWorkspace } from './WorkspaceContext';
+import { RecordChartTarget, useWorkspace } from './WorkspaceContext';
 import { ENGINE_LABELS, useEngine } from '../data/engineChoice';
 
-export function RecordAnalysisPanel({game,owner,active,onPrepare,ply=0,onPick,isVariation=false,recordSelector,recordFooter,headerTarget,embedded=false,onBusyChange,moveExtras,onShare}:{game:ParsedGame;owner:string;active:boolean;onPrepare?:(signal?:AbortSignal)=>Promise<boolean>;ply?:number;onPick?:(ply:number,game:ParsedGame)=>void;isVariation?:boolean;recordSelector?:ReactNode;recordFooter?:ReactNode;headerTarget?:HTMLDivElement|null;embedded?:boolean;onBusyChange?:(busy:boolean)=>void;moveExtras?:(ply:number)=>ReactNode;onShare?:()=>Promise<string>}) {
+export function RecordAnalysisPanel({game,owner,active,onPrepare,ply=0,onPick,isVariation=false,recordSelector,recordFooter,headerTarget,embedded=false,onBusyChange,moveExtras,onShare,showChartMarker=true}:{game:ParsedGame;owner:string;active:boolean;onPrepare?:(signal?:AbortSignal)=>Promise<boolean>;ply?:number;onPick?:(ply:number,game:ParsedGame)=>void;isVariation?:boolean;recordSelector?:ReactNode;recordFooter?:ReactNode;headerTarget?:HTMLDivElement|null;embedded?:boolean;onBusyChange?:(busy:boolean)=>void;moveExtras?:(ply:number)=>ReactNode;onShare?:()=>Promise<string>;showChartMarker?:boolean}) {
   const engineLabel = ENGINE_LABELS[useEngine()];
   const workspace=useWorkspace();
+  const chartTarget = useContext(RecordChartTarget);
   const foreground=!embedded||Boolean(workspace?.selected);
   const [controller]=useState(()=>new RecordAnalysis());
   const state=useSyncExternalStore(controller.subscribe,controller.getState);
@@ -72,14 +73,34 @@ export function RecordAnalysisPanel({game,owner,active,onPrepare,ply=0,onPick,is
   const pick=(ply:number)=>{setSelected(ply);setResultView('position');};
   if(!active)return null;
   const analysisControls=<div className="record-analysis-settings"><select aria-label="全棋譜の解析時間" value={seconds} disabled={busy} onChange={event=>setSeconds(Number(event.target.value) as RecordSeconds)}>{RECORD_TIMES.map(time=><option key={time} value={time}>{time}秒</option>)}</select><button disabled={!onPrepare} onClick={()=>{if(busy){controller.stop();clearRecordRecovery(owner);}else void start(resumable,undefined);}}>{busy?'停止':resumable?'再開':'解析'}</button></div>;
+  const chartX = (ply: number) => 10 + 580 * ply / Math.max(1, total - 1);
+  const scorePoints = state.results.flatMap(({score}, ply) => {
+    if (!score) return [];
+    const value = score.kind === 'mate' ? Math.sign(score.value) * 3000 : score.value;
+    return [{ply, x: chartX(ply), y: 65 - Math.max(-3000, Math.min(3000, value)) / 3000 * 50}];
+  });
+  const chartPoints = scorePoints.map(({x, y}) => `${x},${y}`).join(' ');
+  const markerPly = chartTarget && showChartMarker && requestedPly <= snapshot.moveList.length && (
+    !changed || (snapshot.id === game.id && positionKey(snapshot.initial) === positionKey(game.initial) &&
+      snapshot.moveList.slice(0, requestedPly).every((move, index) => move.raw === game.moveList[index]?.raw))
+  ) ? selected : undefined;
+  const markerX = markerPly === undefined ? undefined : chartX(markerPly);
   if(embedded)return <section className="record-analysis embedded-record" aria-label="全棋譜解析">
     {foreground&&workspace?.controlsTarget&&createPortal(analysisControls,workspace.controlsTarget)}
+    {chartTarget && scorePoints.length > 0 && createPortal(
+      <svg className="record-score-chart board-score-chart" viewBox="0 0 600 130" preserveAspectRatio="none"
+        role="img" aria-label={`先手基準の評価値推移${markerPly === undefined ? '' : `、現在 ${markerPly}手`}。勝率ではありません。`}>
+        <line x1="10" y1="65" x2="590" y2="65" stroke="currentColor" opacity=".3"/>
+        <polyline fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" points={chartPoints}/>
+        {scorePoints.length === 1 && <circle cx={scorePoints[0].x} cy={scorePoints[0].y} r="5" fill="var(--accent)"/>}
+        {markerX !== undefined && <line x1={markerX} y1="5" x2={markerX} y2="125" stroke="currentColor" strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>}
+      </svg>, chartTarget)}
     <div className="inline-record-header"><strong>{isVariation?'変化':'棋譜'}</strong><span>{selected} / {snapshot.moveList.length}手</span></div>
     <RecordExport game={snapshot} isVariation={isVariation} onShare={onShare} headerTarget={headerTarget}/>
     <div className="inline-record-scroll">
       {changed&&<p className="record-analysis-note">新しい棋譜・変化があります。<button onClick={()=>{controller.clear();clearRecordRecovery(owner);}}>最新の棋譜を表示</button></p>}
       {state.game&&<><p role="status" aria-label="全棋譜解析の状態">{phases[state.phase]} · {state.results.length} / {total}局面</p><progress aria-label="全棋譜解析の進捗" value={state.results.length} max={total}/>{state.message&&<p role="alert">{state.message}</p>}
-        <svg className="record-score-chart" viewBox="0 0 600 130" role="img" aria-label="先手基準の評価値推移。勝率ではありません。"><line x1="10" y1="65" x2="590" y2="65" stroke="currentColor" opacity=".3"/><polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={state.results.map((entry,ply)=>entry.score?`${10+580*ply/Math.max(1,total-1)},${65-Math.max(-3000,Math.min(3000,entry.score.kind==='mate'?Math.sign(entry.score.value)*3000:entry.score.value))/3000*50}`:'').join(' ')}/></svg></>}
+        {!chartTarget && <svg className="record-score-chart" viewBox="0 0 600 130" role="img" aria-label="先手基準の評価値推移。勝率ではありません。"><line x1="10" y1="65" x2="590" y2="65" stroke="currentColor" opacity=".3"/><polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={chartPoints}/></svg>}</>}
       <MoveList scrollPositionRef={scrollPositionRef} moveExtras={changed?undefined:moveExtras} game={snapshot} ply={selected} active={active} onPick={next=>onPick?.(next,snapshot)} scores={state.game?state.results.map(entry=>entry.score):undefined}/>
       {result&&<details className="inline-record-pv"><summary>この手の解析結果</summary><ol>{result.candidates.map(candidate=><li key={candidate.rank}><strong>第{candidate.rank}候補 {scoreLabel(candidate.score)}</strong><p>{validatedPv(board,candidate.pv,12).labels.join(' → ')||'読み筋なし'}</p></li>)}</ol></details>}
       {(recordSelector||recordFooter||state.game)&&<div className="record-actions">{recordSelector}{recordFooter}{state.game&&<button disabled={busy||!onPrepare} onClick={()=>void start(false,undefined)}>最初から解析</button>}</div>}
@@ -108,8 +129,8 @@ export function RecordAnalysisPanel({game,owner,active,onPrepare,ply=0,onPick,is
         {state.results.length>0&&<svg className="record-score-chart" viewBox="0 0 600 130" role="img" aria-label="先手基準の評価値推移。上下3000で表示を制限し、詰みは端に表示。勝率ではありません。">
           <line x1="10" y1="65" x2="590" y2="65" stroke="currentColor" opacity=".3"/>
           <text x="12" y="15">先手優勢</text><text x="12" y="122">後手優勢</text>
-          <polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={state.results.map((entry,ply)=>entry.score?`${10+580*ply/Math.max(1,total-1)},${65-Math.max(-3000,Math.min(3000,entry.score.kind==='mate'?Math.sign(entry.score.value)*3000:entry.score.value))/3000*50}`:'').join(' ')}/>
-          {state.results.map((entry,ply)=>entry.score&&<circle key={ply} cx={10+580*ply/Math.max(1,total-1)} cy={65-Math.max(-3000,Math.min(3000,entry.score.kind==='mate'?Math.sign(entry.score.value)*3000:entry.score.value))/3000*50} r={selected===ply?5:2} fill="currentColor"/>)}
+          <polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={chartPoints}/>
+          {scorePoints.map(({ply,x,y})=><circle key={ply} cx={x} cy={y} r={selected===ply?5:2} fill="currentColor"/>)}
         </svg>}
         </>}
         <MoveList game={snapshot} ply={selected} active={active} onPick={pick} scores={state.game?state.results.map(result=>result.score):undefined}/>

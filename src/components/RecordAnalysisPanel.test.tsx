@@ -1,8 +1,9 @@
-import {act,cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {parseCsa} from '../domain/csa';
 import {localAnalysis,type AnalysisState} from '../engine/localAnalysis';
 import {RecordAnalysisPanel} from './RecordAnalysisPanel';
+import {BoardSurface} from './BoardSurface';
 import {isAnalysisReloadPending} from '../engine/isolation';
 import {WorkspaceContext} from './WorkspaceContext';
 
@@ -32,6 +33,37 @@ it('embedded analysis stops when another panel becomes selected',async()=>{
  const view=render(renderPanel(true));await act(async()=>{fireEvent.click(target.querySelector('button')!);});
  expect(localAnalysis.request).toHaveBeenCalled();view.rerender(renderPanel(false));expect(screen.getByRole('status',{name:'全棋譜解析の状態'})).toHaveTextContent('停止中');
  view.unmount();target.remove();
+});
+it('moves the chart below the board only in a single-board workspace and tracks the current move',async()=>{
+ const toolbar=document.createElement('div');
+ document.body.append(toolbar);
+ const panel=(singleBoard:boolean,ply:number,showChartMarker=true)=>
+  <WorkspaceContext.Provider value={{layout:'auto',selected:true,singleBoard,controlsTarget:toolbar}}>
+   <BoardSurface label="対局" caption="棋譜" evaluation={null} board={null} controls={null} modal={null}
+    record={<RecordAnalysisPanel embedded game={game} owner="chart" active ply={ply}
+     showChartMarker={showChartMarker} onPrepare={async()=>true}/>}/>
+  </WorkspaceContext.Provider>;
+ const view=render(panel(true,0));
+ try {
+  const chartSlot=view.container.querySelector<HTMLElement>('.board-chart-slot')!;
+  const record=screen.getByRole('complementary',{name:'棋譜と全棋譜解析'});
+  expect(chartSlot).toBeEmptyDOMElement();
+  await act(async()=>{fireEvent.click(within(toolbar).getByRole('button',{name:'解析'}));});
+  expect(chartSlot).toBeEmptyDOMElement();
+  await act(async()=>{update({phase:'done',score:{kind:'cp',value:40,depth:8}});});
+  expect(within(chartSlot).getByRole('img')).toHaveAccessibleName(/現在 0手/);
+  expect(within(record).queryByRole('img')).toBeNull();
+  view.rerender(panel(true,1));
+  expect(within(chartSlot).getByRole('img')).toHaveAccessibleName(/現在 1手/);
+  view.rerender(panel(true,1,false));
+  expect(within(chartSlot).getByRole('img')).toHaveAccessibleName('先手基準の評価値推移。勝率ではありません。');
+  view.rerender(panel(false,1));
+  expect(chartSlot).toBeEmptyDOMElement();
+  expect(within(record).getByRole('img')).toBeInTheDocument();
+ } finally {
+  view.unmount();
+  toolbar.remove();
+ }
 });
 it('opens as a score sheet without starting analysis and navigates the selected move',()=>{
  const onPick=vi.fn();render(<RecordAnalysisPanel game={game} owner="idle" active ply={2} onPrepare={async()=>true} onPick={onPick}/>);

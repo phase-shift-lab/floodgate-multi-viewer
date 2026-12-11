@@ -1,6 +1,6 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useBoardFit } from './useBoardFit';
-import { useWorkspace } from './WorkspaceContext';
+import { RecordChartTarget, useWorkspace } from './WorkspaceContext';
 
 /** One layout for watching, reading the score sheet and moving pieces. */
 export function BoardSurface({ context, caption, captionActions, evaluation, board, controls, record, status, footer, modal, studying = false, onKeyDown, label }: {
@@ -10,11 +10,17 @@ export function BoardSurface({ context, caption, captionActions, evaluation, boa
 }) {
   const ref = useBoardFit();
   const workspace=useWorkspace();
+  const [chartTarget, setChartTarget] = useState<HTMLDivElement | null>(null);
   return <article ref={ref} data-selected={workspace?.selected} className={`game-panel unified-panel${workspace?' integrated-panel':''}${studying ? ' is-studying' : ''}`} aria-label={label} tabIndex={0} onKeyDown={onKeyDown}>
     {context}
     <div className="unified-caption"><div className="unified-caption-text">{caption}{status&&<div className="unified-status" role="status">{status}</div>}</div>{captionActions}</div>
     <div className="commentary-row">{evaluation}</div>
-    {workspace ? <div className="workspace-body"><div className="workspace-board">{board}{controls}</div><aside className="workspace-record" aria-label="棋譜と全棋譜解析">{record}</aside></div> : <>{board}{controls}</>}
+    {workspace ? <div className="workspace-body">
+      <div className="workspace-board">{board}{controls}<div className="board-chart-slot" ref={setChartTarget}/></div>
+      <aside className="workspace-record" aria-label="棋譜と全棋譜解析">
+        <RecordChartTarget.Provider value={workspace.singleBoard ? chartTarget : null}>{record}</RecordChartTarget.Provider>
+      </aside>
+    </div> : <>{board}{controls}</>}
     {footer}
     {modal}
   </article>;

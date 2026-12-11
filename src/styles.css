@@ -1007,6 +1007,8 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
 .integrated-candidates a { margin:4px; }
 .integrated-panel .workspace-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) clamp(100px,16dvh,180px); overflow:hidden; container-type:inline-size; }
 .workspace-board { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
+.board-chart-slot { flex:none; width:var(--control-width,100%); max-width:100%; align-self:center; }
+.board-chart-slot .board-score-chart { height:clamp(56px,8dvh,72px); }
 .integrated-app .integrated-panel .workspace-board>.board-wrap { flex:1; min-height:0; overflow:hidden; display:grid; place-items:center; padding:0 12px; background:var(--paper-2); width:100%; }
 .integrated-app .boards .integrated-panel .board-stack { width:var(--unified-board-size); max-width:100%; margin:0; --board-piece-width:calc(78cqw / 9); --board-piece-height:calc(86cqw / 9); --board-piece-font-size:6.8cqw; --hand-count-font-size:3cqw; --hand-count-overhang:4cqw; }
 .integrated-app .integrated-panel .board-player { min-height:22px; height:22px; }
