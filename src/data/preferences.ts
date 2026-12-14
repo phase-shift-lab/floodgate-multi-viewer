@@ -11,7 +11,7 @@ const STATS_SESSION_KEY = 'fgmv:stats-session:v1';
 const STATS_SESSION_PATTERN = /^[a-zA-Z0-9_-]{8,80}$/;
 
 export const DEFAULT_SETTINGS: ViewerSettings = {
-  boardCount: typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches ? 1 : 3,
+  boardCount: 1,
   playbackSeconds: 1,
   orientation: 'black',
   theme: 'dark',
