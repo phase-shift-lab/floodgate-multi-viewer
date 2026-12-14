@@ -1079,7 +1079,7 @@ button.hand-piece.selected-piece { background:#a7e9cd; }
  .integrated-app .mobile-layout { display:block; }
  .integrated-app .header-right-actions { grid-area:1 / 3; gap:4px; }
  .integrated-app .workspace-toolbar { grid-column:1 / -1; grid-row:2; min-width:0; gap:4px; }
- .integrated-app .header-menu { max-height:calc(100dvh - 102px); }
+ .integrated-app .header-menu { max-height:calc(100dvh - 112px); }
  .workspace-toolbar label>span { display:none; }
  .workspace-toolbar>label { flex:1; min-width:44px; max-width:90px; }
  .workspace-toolbar>label select { width:100%; }
